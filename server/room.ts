@@ -360,7 +360,7 @@ export class Room {
     if (this.settings.practice) {
       bot.dummy = true;
       bot.name = 'Target';
-      bot.mult = 0.08;
+      bot.mult = 0.27;
     }
     this.players.set(id, bot);
   }
