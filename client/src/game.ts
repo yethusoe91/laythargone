@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
-import type { CutMsg, KiteSnap, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
+import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
+import { weatherKind } from '../../shared/weather.ts';
 import { clamp, kitePosition, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
@@ -197,6 +198,8 @@ function makeFlyer(team: Team): THREE.Group {
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const BG_KITES = 90;
 const BG_KITES_LOW = 30;
+const RAIN_DROPS = 1600;
+const RAIN_BOX = 120;
 
 export type Gfx = 'auto' | 'high' | 'low';
 
@@ -244,6 +247,13 @@ export class Game {
   private touchingNow = false;
   private camPos = new THREE.Vector3();
   private camReady = false;
+  private hemi: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+  private skyMat: THREE.ShaderMaterial | null = null;
+  private cloudMat: THREE.MeshLambertMaterial | null = null;
+  private weather: Record<string, LiveWeather> = {};
+  private rain: THREE.LineSegments | null = null;
+  private rainVel: Float32Array = new Float32Array(0);
   gfx: Gfx = (['auto', 'high', 'low'] as Gfx[]).find((g) => g === localStorage.getItem('gfx')) ?? 'auto';
   private low = this.gfx === 'low' || (this.gfx === 'auto' && weakDevice());
   private fpsWindow = { start: 0, frames: 0 };
@@ -262,11 +272,11 @@ export class Game {
     this.tagLayer.className = 'tags';
     hudEl.parentElement!.insertBefore(this.tagLayer, hudEl);
 
-    const hemi = new THREE.HemisphereLight('#dfe9ff', '#7a6a55', 1.6);
-    this.scene.add(hemi);
-    const sunLight = new THREE.DirectionalLight('#fff1d6', 2.2);
-    sunLight.position.set(-200, 260, -300);
-    this.scene.add(sunLight);
+    this.hemi = new THREE.HemisphereLight('#dfe9ff', '#7a6a55', 1.6);
+    this.scene.add(this.hemi);
+    this.sunLight = new THREE.DirectionalLight('#fff1d6', 2.2);
+    this.sunLight.position.set(-200, 260, -300);
+    this.scene.add(this.sunLight);
 
     this.bindInput(canvas);
     window.addEventListener('resize', () => this.resize());
@@ -325,9 +335,7 @@ export class Game {
   private buildSky(loc: LocationDef) {
     const old = this.scene.getObjectByName('sky');
     if (old) this.scene.remove(old);
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(1500, 32, 16),
-      new THREE.ShaderMaterial({
+    this.skyMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
@@ -335,8 +343,8 @@ export class Game {
         vertexShader: 'varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
         fragmentShader:
           'uniform vec3 top; uniform vec3 horizon; varying vec3 vPos; void main(){ float h = clamp(vPos.y*1.6, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h, 0.7)), 1.0); }',
-      }),
-    );
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), this.skyMat);
     sky.name = 'sky';
     this.scene.add(sky);
     this.scene.fog = new THREE.Fog(loc.skyHorizon, 250, 1300);
@@ -360,6 +368,7 @@ export class Game {
     const oldClouds = this.scene.getObjectByName('clouds');
     if (oldClouds) this.scene.remove(oldClouds);
     const cm = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c9c3d6', emissiveIntensity: 0.4, transparent: true, opacity: 0.85 });
+    this.cloudMat = cm;
     const puffs: THREE.BufferGeometry[] = [];
     const tmp = new THREE.Object3D();
     const puff = new THREE.Object3D();
@@ -383,6 +392,130 @@ export class Game {
     clouds.name = 'clouds';
     clouds.matrixAutoUpdate = false;
     this.scene.add(clouds);
+    this.applyAtmosphere();
+  }
+
+  setWeather(weather: Record<string, LiveWeather>): void {
+    this.weather = weather;
+    this.applyAtmosphere();
+  }
+
+  private liveHere(): LiveWeather | null {
+    return (this.loc && this.weather[this.loc.id]) || null;
+  }
+
+  private applyAtmosphere() {
+    const loc = this.loc;
+    if (!loc || !this.skyMat || !this.cloudMat || !this.sun) return;
+    const w = this.liveHere();
+    const top = new THREE.Color(loc.skyTop);
+    const hor = new THREE.Color(loc.skyHorizon);
+    const sunMat = this.sun.material as THREE.SpriteMaterial;
+    let hemiI = 1.6;
+    let sunI = 2.2;
+    let fogNear = 250;
+    let fogFar = 1300;
+    let showSun = true;
+    let wet = false;
+    let storm = false;
+    this.sun.position.set(-500, 220, -1100);
+    this.sun.scale.setScalar(160);
+    sunMat.color.set('#ffffff');
+    this.cloudMat.color.set('#ffffff');
+    this.cloudMat.emissive.set('#c9c3d6');
+    this.cloudMat.opacity = 0.85;
+    if (w) {
+      const kind = weatherKind(w.code);
+      const cover = w.cloud / 100;
+      storm = kind === 'storm';
+      wet = storm || kind === 'rain' || w.rain > 0.1;
+      if (w.phase === 'day') {
+        top.lerp(new THREE.Color('#3d7fe0'), 0.5);
+        hor.lerp(new THREE.Color('#cfe2f2'), 0.6);
+      } else if (w.phase === 'night') {
+        top.set('#070b24');
+        hor.set('#262a52');
+        hemiI = 0.8;
+        sunI = 0.35;
+        this.sun.position.set(320, 320, -1100);
+        this.sun.scale.setScalar(70);
+        sunMat.color.set('#cfd8ff');
+        this.cloudMat.color.set('#6a7090');
+        this.cloudMat.emissive.set('#2a2e48');
+      } else {
+        top.lerp(new THREE.Color('#34428f'), 0.3);
+        hor.lerp(new THREE.Color('#f08a4b'), 0.35);
+        hemiI = 1.2;
+        sunI = 1.3;
+        this.sun.position.set(-500, 70, -1100);
+      }
+      const grey = new THREE.Color(w.phase === 'night' ? '#2c3040' : '#8e98a3');
+      const dull = Math.min(0.75, cover * 0.45 + (wet ? 0.3 : 0) + (kind === 'fog' ? 0.3 : 0));
+      top.lerp(grey, dull);
+      hor.lerp(grey, dull * 0.8);
+      sunI *= 1 - 0.6 * cover;
+      hemiI *= 1 - 0.15 * cover;
+      showSun = cover < 0.85 && !wet;
+      if (wet || kind === 'fog') {
+        fogNear = 120;
+        fogFar = 650;
+      }
+      if (wet && w.phase !== 'night') this.cloudMat.color.set('#b8bec6');
+      this.cloudMat.opacity = 0.75 + 0.2 * cover;
+    }
+    (this.skyMat.uniforms.top.value as THREE.Color).copy(top);
+    (this.skyMat.uniforms.horizon.value as THREE.Color).copy(hor);
+    this.scene.fog = new THREE.Fog(hor, fogNear, fogFar);
+    this.hemi.intensity = hemiI;
+    this.sunLight.intensity = sunI;
+    this.sun.visible = showSun;
+    this.setRain(wet, storm);
+    this.hud.setWeather(w);
+  }
+
+  private setRain(on: boolean, heavy: boolean) {
+    if (!on) {
+      if (this.rain) this.rain.visible = false;
+      return;
+    }
+    if (!this.rain) {
+      const pos = new Float32Array(RAIN_DROPS * 6);
+      this.rainVel = new Float32Array(RAIN_DROPS);
+      for (let i = 0; i < RAIN_DROPS; i++) {
+        const x = (Math.random() - 0.5) * RAIN_BOX;
+        const y = Math.random() * RAIN_BOX * 0.6;
+        const z = (Math.random() - 0.5) * RAIN_BOX;
+        pos.set([x, y, z, x + 0.15, y + 1.6, z], i * 6);
+        this.rainVel[i] = 28 + Math.random() * 12;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#c8d4e6', transparent: true, opacity: 0.45, fog: false }));
+      this.rain.frustumCulled = false;
+      this.scene.add(this.rain);
+    }
+    const drops = Math.round(RAIN_DROPS * (heavy ? 1 : 0.55) * (this.low ? 0.5 : 1));
+    this.rain.geometry.setDrawRange(0, drops * 2);
+    this.rain.visible = true;
+  }
+
+  private animateRain(dt: number) {
+    const rain = this.rain;
+    if (!rain?.visible) return;
+    rain.position.copy(this.camera.position);
+    rain.position.y -= RAIN_BOX * 0.25;
+    const attr = rain.geometry.attributes.position as THREE.BufferAttribute;
+    const a = attr.array as Float32Array;
+    for (let i = 0; i < RAIN_DROPS; i++) {
+      const fall = this.rainVel[i] * dt;
+      a[i * 6 + 1] -= fall;
+      a[i * 6 + 4] -= fall;
+      if (a[i * 6 + 1] < 0) {
+        a[i * 6 + 1] += RAIN_BOX * 0.6;
+        a[i * 6 + 4] += RAIN_BOX * 0.6;
+      }
+    }
+    attr.needsUpdate = true;
   }
 
   private buildBackgroundKites() {
@@ -452,6 +585,7 @@ export class Game {
       this.pred = null;
       this.predLife = -1;
       this.hud.mount(room, this.me);
+      this.hud.setWeather(this.liveHere());
       this.camReady = false;
       this.coachStep = 0;
       this.coachAcc = 0;
@@ -510,7 +644,7 @@ export class Game {
     const tag = document.createElement('div');
     tag.className = `tag ${p.team}${mine ? ' me' : ''}${p.away ? ' away' : ''}`;
     tag.innerHTML = `<span><i style="background:${TEAM_COLORS[p.team]}"></i></span><div class="bar"><b></b></div>`;
-    tag.querySelector('span')!.append(mine ? t('you') : p.name);
+    if (!mine) tag.querySelector('span')!.append(p.name);
     this.tagLayer.append(tag);
     this.visuals.set(p.id, {
       info: p,
@@ -673,6 +807,7 @@ export class Game {
     const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     this.watchFps(now);
+    this.animateRain(dt);
 
     this.animateBackgroundKites(time);
     if (this.scenery) animateScenery(this.scenery, time);

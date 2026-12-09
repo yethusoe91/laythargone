@@ -15,9 +15,11 @@ import {
   sanitizeKite,
   stringStats,
   type KiteConfig,
+  type LocationDef,
   type Team,
 } from '../../shared/config.ts';
-import type { RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
+import type { LiveWeather, RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
+import { weatherIcon } from '../../shared/weather.ts';
 import * as sfx from './sfx.ts';
 import { Game, type Gfx } from './game.ts';
 import { getLang, setLang, t, type Key } from './i18n.ts';
@@ -159,12 +161,19 @@ function brand() {
   return `<div class="brand"><span class="brand-kite">🪁</span><div><h1>Laythargone</h1><p>${t('tagline')}</p></div></div>`;
 }
 
+function placeWeather(l: LocationDef) {
+  const w = serverInfo?.weather?.[l.id];
+  if (!w) return `<small>🌬 ${l.windBase} km/h · ☀ ${l.tempC}°</small>`;
+  return `<small class="live-wx" title="${t('live')}"><i></i>${weatherIcon(w)} ${w.temp}° · 🌬 ${w.wind} km/h</small>`;
+}
+
 function renderPlace() {
   const cards = LOCATIONS.map(
     (l) => `<button class="place${l.id === state.locationId ? ' sel' : ''}" data-place="${l.id}">
       <div class="place-thumb place-${l.scenery}"></div>
       <b>${esc(l.name)}</b><span class="my">${esc(l.nameMy)}</span>
-      <small>📍 ${esc(l.area)} · 🌬 ${l.windBase} km/h</small>
+      <small>📍 ${esc(l.area)}</small>
+      ${placeWeather(l)}
     </button>`,
   ).join('');
   return shell(`${brand()}<h2>${t('pickPlace')}</h2><div class="places">${cards}</div>
@@ -251,16 +260,23 @@ interface ServerInfo {
   ips: string[];
   port: number;
   httpsPort: number | null;
+  weather?: Record<string, LiveWeather>;
 }
+const INFO_REFRESH_MS = 5 * 60 * 1000;
 let serverInfo: ServerInfo | null = null;
-fetch('/info')
-  .then((r) => r.json())
-  .then((info: ServerInfo) => {
-    serverInfo = info;
-    if (state.step === 'lobby') render();
-    renderVoice(true);
-  })
-  .catch(() => undefined);
+function loadInfo() {
+  fetch('/info')
+    .then((r) => r.json())
+    .then((info: ServerInfo) => {
+      serverInfo = info;
+      game.setWeather(info.weather ?? {});
+      if (state.step === 'lobby' || state.step === 'place') render();
+      renderVoice(true);
+    })
+    .catch(() => undefined);
+}
+loadInfo();
+setInterval(loadInfo, INFO_REFRESH_MS);
 
 function lanHost(): string {
   const h = location.hostname;
@@ -698,6 +714,17 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyV') voice.setTalking(false);
 });
 window.addEventListener('blur', () => voice.setTalking(false));
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.repeat) return;
+  const target = e.target as HTMLElement;
+  if (target.closest('input, textarea, button, select')) return;
+  if (!screens.classList.contains('open')) return;
+  const buttons = screens.querySelectorAll<HTMLButtonElement>('.panel > .row-between .primary:not([disabled]), .panel > .row-end .primary:not([disabled])');
+  const main = buttons[buttons.length - 1];
+  if (!main) return;
+  e.preventDefault();
+  main.click();
+});
 setInterval(() => voice.updateGains(state.step === 'game'), 100);
 if (params.has('debug')) Object.assign(window, { game, voice, sfx, net });
 

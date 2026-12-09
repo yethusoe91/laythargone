@@ -113,3 +113,16 @@ export type ServerMsg =
   | { t: 'voice-leave'; id: string }
   | { t: 'rtc'; from: string; data: unknown }
   | { t: 'talk'; id: string; on: boolean; channel: VoiceChannel };
+
+export type SkyPhase = 'dawn' | 'day' | 'dusk' | 'night';
+
+export interface LiveWeather {
+  temp: number;
+  wind: number;
+  gust: number;
+  dir: number;
+  cloud: number;
+  rain: number;
+  code: number;
+  phase: SkyPhase;
+}

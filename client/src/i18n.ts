@@ -40,6 +40,7 @@ const dict = {
   botsOnLabel: ['Fill with bots', 'Bot ဖြည့်မယ်'],
   botsOffLabel: ['People only', 'လူချည်းပဲ'],
   open: ['open', 'လွတ်'],
+  live: ['Live weather now', 'အခု တကယ့်ရာသီဥတု'],
   joinCode: ['Join room {code}', 'အခန်း {code} ဝင်မည်'],
   needBothTeams: ['Need at least 1 player on each team.', 'အသင်းတိုင်းမှာ အနည်းဆုံး လူ ၁ ယောက် လိုတယ်။'],
   pull: ['PULL', 'ဆွဲ'],

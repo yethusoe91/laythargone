@@ -197,6 +197,138 @@ function pyatthat(group: THREE.Group, x: number, z: number, s: number, y = 0, co
   group.add(g);
 }
 
+const TRAIN_SPEED = 9;
+const TRAIN_SPAN = 1400;
+const TRACKS = [-24, -38];
+
+function stationSign(group: THREE.Group, x: number, z: number) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 160;
+  const g = c.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const draw = () => {
+    g.fillStyle = '#f5d33b';
+    g.fillRect(0, 0, 512, 160);
+    g.strokeStyle = '#1b1b1b';
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, 502, 150);
+    g.fillStyle = '#1b1b1b';
+    g.textAlign = 'center';
+    g.font = 'bold 54px Padauk, sans-serif';
+    g.fillText('ကြည့်မြင်တိုင်', 256, 72);
+    g.font = 'bold 40px sans-serif';
+    g.fillText('KYIMYINDAING', 256, 128);
+    tex.needsUpdate = true;
+  };
+  draw();
+  void document.fonts?.ready.then(draw);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  board.position.set(x, 4.2, z);
+  group.add(board);
+  for (const sx of [-3, 3]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4.2, 6), lambert('#2b2b2b'));
+    post.position.set(x + sx, 2.1, z - 0.05);
+    group.add(post);
+  }
+}
+
+function railTrack(group: THREE.Group, z: number) {
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(TRAIN_SPAN + 200, 0.25, 5), lambert('#6b6156'));
+  bed.position.set(0, 0.12, z);
+  group.add(bed);
+  for (const off of [-0.75, 0.75]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(TRAIN_SPAN + 200, 0.18, 0.12), lambert('#a9a9a9'));
+    rail.position.set(0, 0.34, z + off);
+    group.add(rail);
+  }
+}
+
+function train(group: THREE.Group, z: number, cars: number, phase: number) {
+  const t = new THREE.Group();
+  for (let i = 0; i < cars; i++) {
+    const car = new THREE.Group();
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(17, 1.5, 3), lambert('#2f5fa8'));
+    lower.position.y = 1.35;
+    car.add(lower);
+    const upper = new THREE.Mesh(windowBox(17, 1.9, 3), lambert('#efe6cf', { windows: true }));
+    upper.position.y = 3.05;
+    car.add(upper);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.4, 3.2), lambert('#8d8f93'));
+    roof.position.y = 4.2;
+    car.add(roof);
+    car.position.x = i * 18;
+    t.add(car);
+  }
+  t.position.set(0, 0.4, z);
+  t.name = 'train';
+  t.userData = { phase, length: cars * 18 };
+  group.add(t);
+}
+
+function station(g: THREE.Group, rng: Rng) {
+  for (const z of TRACKS) railTrack(g, z);
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(170, 0.9, 7), lambert('#c9b99c'));
+  platform.position.set(0, 0.45, -31);
+  g.add(platform);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(170, 0.05, 7.2), lambert('#e8c547'));
+  edge.position.set(0, 0.92, -31);
+  g.add(edge);
+  for (let x = -70; x <= 70; x += 14) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3.6, 6), lambert('#4a4a4a'));
+    post.position.set(x, 2.7, -31);
+    g.add(post);
+  }
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(150, 0.25, 6), lambert('#3f6b4a'));
+  canopy.position.set(0, 4.6, -31);
+  canopy.rotation.x = 0.06;
+  g.add(canopy);
+  stationSign(g, -12, -27.2);
+
+  const hall = new THREE.Mesh(windowBox(34, 7, 10), lambert('#ecdcb8', { windows: true }));
+  hall.position.set(-25, 3.5, -50);
+  g.add(hall);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(21, 4, 4), lambert('#8f2f22', { flat: true }));
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(1.15, 1, 0.38);
+  roof.position.set(-25, 9, -50);
+  g.add(roof);
+  pyatthat(g, -25, -50, 0.55, 10.5, '#8f2f22');
+
+  for (const z of [-17, -45]) {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(4, 8, 4), lambert('#9aa1a6'));
+    tower.position.set(45, 4, z);
+    g.add(tower);
+  }
+  const span = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 32), lambert('#7d878c'));
+  span.position.set(45, 8.4, -31);
+  g.add(span);
+
+  for (let x = -600; x <= 600; x += 45) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 9, 6), lambert('#5a5a5a'));
+    pole.position.set(x, 4.5, -43);
+    g.add(pole);
+  }
+
+  train(g, TRACKS[1], 6, 0);
+  train(g, TRACKS[0], 5, 0.55);
+
+  for (let i = 0; i < 60; i++) {
+    const x = (rng() - 0.5) * 700;
+    const z = -60 - rng() * 160;
+    if (Math.abs(x + 25) < 26 && z > -62) continue;
+    if (rng() < 0.35) palm(g, x, z, 1 + rng() * 0.4, rng);
+    else tree(g, x, z, 1.1 + rng() * 1.3, rng);
+  }
+  for (let i = 0; i < 18; i++) tree(g, (rng() - 0.5) * 200, 18 + rng() * 50, 1 + rng(), rng);
+  const hill = new THREE.Mesh(new THREE.SphereGeometry(70, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#4a7d36', { flat: true }));
+  hill.scale.y = 0.35;
+  hill.position.set(380, 0, -620);
+  g.add(hill);
+  stupa(g, 380, -620, 5, 23);
+}
+
 function temple(group: THREE.Group, x: number, z: number, s: number, rng: Rng) {
   const brick = rng() < 0.5 ? '#a85a3a' : '#b8693f';
   const g = new THREE.Group();
@@ -390,6 +522,12 @@ export function buildScenery(loc: LocationDef, anchors: { x: number; y: number; 
       mountain(g, 200, -950, 300, 90, '#977f8f');
       break;
     }
+    case 'station': {
+      station(g, rng);
+      cityRing(60, -460, -240, 900, 8, 32, (x) => Math.abs(x - 380) < 90);
+      cityRing(35, 80, 240, 700, 7, 24, () => false);
+      break;
+    }
     case 'inle': {
       for (let i = 0; i < 28; i++) {
         const x = (rng() - 0.5) * 500;
@@ -418,7 +556,7 @@ function bakeStatic(root: THREE.Group): THREE.Group {
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const keep: THREE.Object3D[] = [];
   for (const child of [...root.children]) {
-    if (child.name === 'balloon') {
+    if (child.name === 'balloon' || child.name === 'train') {
       keep.push(child);
       continue;
     }
@@ -450,6 +588,13 @@ function bakeStatic(root: THREE.Group): THREE.Group {
 
 export function animateScenery(group: THREE.Group, time: number) {
   for (const child of group.children) {
+    if (child.name === 'train') {
+      const { phase, length } = child.userData as { phase: number; length: number };
+      const loop = TRAIN_SPAN + length;
+      const d = (time * TRAIN_SPEED + phase * loop) % loop;
+      child.position.x = phase ? TRAIN_SPAN / 2 - d : -TRAIN_SPAN / 2 - length + d;
+      continue;
+    }
     if (child.name === 'balloon') {
       child.position.y += Math.sin(time * 0.3 + child.userData.bob) * 0.02;
       child.position.x += 0.01;

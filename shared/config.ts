@@ -1,7 +1,7 @@
 export type Team = 'blue' | 'red';
 export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird' | 'delta';
 export type KitePattern = 'quarters' | 'cross' | 'moon' | 'face' | 'rays' | 'stripes' | 'spots' | 'solid';
-export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle';
+export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle' | 'station';
 
 export interface KiteConfig {
   shape: KiteShape;
@@ -115,6 +115,23 @@ export const LOCATIONS: LocationDef[] = [
     standHeight: 3,
     weather: 'Cool',
     tempC: 21,
+  },
+  {
+    id: 'kyimyindaing',
+    name: 'Kyimyindaing Station',
+    nameMy: 'ကြည့်မြင်တိုင် ဘူတာ',
+    area: 'Circular railway, Yangon',
+    city: 'Yangon',
+    lat: 16.8138,
+    lng: 96.1254,
+    scenery: 'station',
+    skyTop: '#4677c9',
+    skyHorizon: '#f2c39a',
+    ground: '#7d7a63',
+    windBase: 15,
+    standHeight: 0,
+    weather: 'Humid',
+    tempC: 30,
   },
 ];
 

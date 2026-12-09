@@ -13,6 +13,8 @@ import {
   type Team,
   DEFAULT_ROOM,
 } from '../shared/config.ts';
+import { gameWind } from '../shared/weather.ts';
+import { liveWeather } from './weather.ts';
 import type { CutMsg, PlayerInfo, RoomInfo, RoomSettings, ServerMsg, Snapshot } from '../shared/protocol.ts';
 import {
   assignTeam,
@@ -216,7 +218,8 @@ export class Room {
     this.time += dt;
     this.timeLeft = Math.max(0, this.timeLeft - dt);
     const loc = findLocation(this.settings.location);
-    const kmh = loc.windBase + 4 * Math.sin(this.time / 17) + 2 * Math.sin(this.time / 5.3);
+    const { base, swing } = gameWind(loc.windBase, liveWeather(loc.id));
+    const kmh = base + swing * Math.sin(this.time / 17) + (swing / 2) * Math.sin(this.time / 5.3);
     this.wind = kmh / 18;
 
     const all = [...this.players.values()];

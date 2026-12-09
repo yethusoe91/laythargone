@@ -8,6 +8,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMsg, IceServer, ServerMsg } from '../shared/protocol.ts';
 import { Room, makeCode, sanitizeSettings } from './room.ts';
+import { allWeather, startWeather } from './weather.ts';
 
 const PORT = Number(process.env.PORT) || 7460;
 const HTTPS_PORT = process.env.HTTPS_PORT === '0' ? 0 : Number(process.env.HTTPS_PORT) || PORT + 1;
@@ -77,7 +78,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
   if (urlPath === '/info') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ ips: cert ? lanAddresses() : [], port: PORT, httpsPort: cert ? HTTPS_PORT : null }));
+    res.end(JSON.stringify({ ips: cert ? lanAddresses() : [], port: PORT, httpsPort: cert ? HTTPS_PORT : null, weather: allWeather() }));
     return;
   }
   if (!PROD || !existsSync(DIST)) {
@@ -276,6 +277,7 @@ function onConnection(ws: WebSocket) {
   });
 }
 
+startWeather();
 const server = createServer(handle);
 const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', onConnection);

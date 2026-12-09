@@ -1,5 +1,6 @@
 import { TEAM_COLORS, findLocation, type Team } from '../../shared/config.ts';
-import type { RoomInfo, ScoreLine, Snapshot } from '../../shared/protocol.ts';
+import { weatherIcon } from '../../shared/weather.ts';
+import type { LiveWeather, RoomInfo, ScoreLine, Snapshot } from '../../shared/protocol.ts';
 import { t } from './i18n.ts';
 
 export interface HudControls {
@@ -45,7 +46,7 @@ export class Hud {
         <div class="g-row">
           <span title="${t('altitude')}">⛰ <b data-ref="alt">0 m</b></span>
           <span title="${t('wind')}"><i class="g-wind">➶</i> <b data-ref="wind">0 km/h</b></span>
-          <span title="${esc(loc.weather)}">☀ <b>${loc.tempC}°</b></span>
+          <span data-ref="weather" title="${esc(loc.weather)}">☀ <b>${loc.tempC}°</b></span>
         </div>
       </div>
       <div class="hud-steer">
@@ -79,6 +80,14 @@ export class Hud {
     this.refs.menu.onclick = () => this.onMenu?.();
     setTimeout(() => this.refs.help?.classList.add('fade'), 8000);
     this.setRoom(room);
+  }
+
+  setWeather(w: LiveWeather | null): void {
+    const el = this.refs.weather;
+    if (!el || !this.room) return;
+    const loc = findLocation(this.room.settings.location);
+    el.innerHTML = w ? `${weatherIcon(w)} <b>${w.temp}°</b>` : `☀ <b>${loc.tempC}°</b>`;
+    el.title = w ? `${t('live')} · ${w.wind} km/h` : loc.weather;
   }
 
   setRoom(room: RoomInfo): void {
