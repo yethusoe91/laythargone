@@ -35,6 +35,8 @@ import {
   type Vec3,
 } from '../shared/sim.ts';
 
+const BOARD_REFRESH = 2;
+
 const LEVEL_TUNING: Record<BotLevel, { skill: number; mult: number }> = {
   easy: { skill: 0.2, mult: 0.6 },
   normal: { skill: 0.7, mult: 1 },
@@ -101,6 +103,8 @@ export class Room {
   touch: [string, string][] = [];
   private seq = 0;
   private dirty = true;
+  private boardKey = '';
+  private boardAt = -Infinity;
 
   constructor(
     code: string,
@@ -213,6 +217,7 @@ export class Room {
     }
     this.scores = { blue: 0, red: 0 };
     this.time = 0;
+    this.boardKey = '';
     this.timeLeft = this.settings.duration;
     this.winner = null;
     this.phase = 'playing';
@@ -288,6 +293,13 @@ export class Room {
 
   snapshot(): Snapshot {
     const r = (v: number) => Math.round(v * 1000) / 1000;
+    const board = [...this.players.values()].map((p) => ({ id: p.id, cuts: p.cuts, points: p.points, streak: p.streak }));
+    const key = JSON.stringify(board);
+    const sendBoard = key !== this.boardKey || this.time - this.boardAt >= BOARD_REFRESH;
+    if (sendBoard) {
+      this.boardKey = key;
+      this.boardAt = this.time;
+    }
     return {
       t: 'snap',
       time: r(this.time),
@@ -309,7 +321,7 @@ export class Room {
         p.kite.spinDir,
       ]),
       touch: this.touch,
-      board: [...this.players.values()].map((p) => ({ id: p.id, cuts: p.cuts, points: p.points, streak: p.streak })),
+      ...(sendBoard ? { board } : {}),
     };
   }
 

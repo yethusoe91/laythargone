@@ -74,7 +74,7 @@ export interface Snapshot {
   scores: { blue: number; red: number };
   kites: KiteSnap[];
   touch: [string, string][];
-  board: ScoreLine[];
+  board?: ScoreLine[];
 }
 
 export interface CutMsg {

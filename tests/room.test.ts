@@ -220,3 +220,23 @@ describe('play vs bot', () => {
     expect(sanitizeSettings({ solo: 'godlike' as never }).solo).toBeUndefined();
   });
 });
+
+describe('snapshot size', () => {
+  it('sends the scoreboard only when it changes or every 2 s', () => {
+    const room = new Room('SNAP', sanitizeSettings({ solo: 'normal' }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE);
+    expect(room.snapshot().board).toBeDefined();
+    expect(room.snapshot().board).toBeUndefined();
+    room.players.get('h1')!.cuts = 1;
+    expect(room.snapshot().board).toBeDefined();
+    const sent: ServerMsg[] = [];
+    const ticking = new Room('TICK', sanitizeSettings({ solo: 'normal' }), (_to, m) => sent.push(m));
+    ticking.addHuman('h1', 'Mya', DEFAULT_KITE);
+    for (let i = 0; i < 100; i++) ticking.tick(0.05);
+    const snaps = sent.filter((m) => m.t === 'snap');
+    const boards = snaps.filter((m) => m.t === 'snap' && m.board).length;
+    expect(snaps.length).toBe(100);
+    expect(boards).toBeGreaterThanOrEqual(3);
+    expect(boards).toBeLessThan(10);
+  });
+});

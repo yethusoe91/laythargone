@@ -112,7 +112,7 @@ export class Hud {
     this.refs.alt.textContent = `${Math.max(0, Math.round(alt))} m`;
     this.refs.wind.textContent = `${Math.round(windKmh)} km/h`;
     this.refs.line.textContent = `${Math.round(lineOut)} / ${maxLine} m`;
-    this.renderBoard(snap.board);
+    if (snap.board) this.renderBoard(snap.board);
   }
 
   private renderBoard(board: ScoreLine[]): void {

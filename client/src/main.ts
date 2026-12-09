@@ -643,7 +643,7 @@ net.on((msg) => {
       break;
     }
     case 'snap':
-      state.board = msg.board;
+      if (msg.board) state.board = msg.board;
       game.applySnapshot(msg);
       break;
     case 'cut':
