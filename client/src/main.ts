@@ -715,6 +715,7 @@ function renderVoice(force = false) {
     if (ptt) {
       ptt.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (voice.openMic) return voice.setOpenMic(false);
         ptt.setPointerCapture(e.pointerId);
         voice.setTalking(true);
       });
@@ -726,7 +727,8 @@ function renderVoice(force = false) {
     }
   }
   voiceEl.querySelector('[data-v="ptt"]')?.classList.toggle('active', voice.talking);
-  voiceEl.querySelector('.voice-hint b')?.replaceChildren(voice.talking ? t('voiceLive') : matchMedia('(pointer: coarse)').matches ? t('voiceHoldTouch') : t('voiceHold'));
+  voiceEl.querySelector('[data-v="open"]')?.classList.toggle('sel', voice.openMic);
+  voiceEl.querySelector('.voice-hint b')?.replaceChildren(voice.openMic ? t('voiceOpenOn') : voice.talking ? t('voiceLive') : matchMedia('(pointer: coarse)').matches ? t('voiceHoldTouch') : t('voiceHold'));
   voiceEl.querySelector('[data-v="team"]')?.classList.toggle('sel', voice.channel === 'team');
   voiceEl.querySelector('[data-v="team"] span')?.replaceChildren(t(voice.teamless ? 'voiceAll' : 'voiceTeam'));
   voiceEl.querySelector('[data-v="near"]')?.classList.toggle('sel', voice.channel === 'near');
@@ -750,6 +752,7 @@ function voiceMarkup(): string {
         <button class="ptt" data-v="ptt" aria-label="${t('voiceHold')}">🎙</button>
         <div class="voice-side">
           <div class="seg"><button data-v="team">📻 <span>${t('voiceTeam')}</span></button><button data-v="near">📍 <span>${t('voiceNear')}</span></button></div>
+          <button class="open-mic" data-v="open" title="${t('voiceOpen')}">📢 <span>${t('voiceOpen')}</span></button>
           <div class="voice-hint"><b></b><span class="voice-speaking"></span></div>
         </div>
         <button class="voice-x" data-v="off" aria-label="${t('voiceOff')}" title="${t('voiceOff')}">✕</button>
@@ -763,6 +766,7 @@ voiceEl.addEventListener('click', (e) => {
   const v = (e.target as HTMLElement).closest<HTMLElement>('[data-v]')?.dataset.v;
   if (v === 'join') void voice.enable();
   else if (v === 'off') voice.disable();
+  else if (v === 'open') voice.setOpenMic(!voice.openMic);
   else if (v === 'team' || v === 'near') voice.setChannel(v);
 });
 
@@ -770,6 +774,7 @@ const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === 'INP
 window.addEventListener('keydown', (e) => {
   if (typing(e) || e.repeat) return;
   if (e.code === 'KeyV') voice.setTalking(true);
+  if (e.code === 'KeyM' && voice.status === 'on') voice.setOpenMic(!voice.openMic);
   if (e.code === 'KeyB') voice.setChannel(voice.channel === 'team' ? 'near' : 'team');
 });
 window.addEventListener('keyup', (e) => {

@@ -34,6 +34,7 @@ export interface VoiceHooks {
 export class Voice {
   status: VoiceStatus;
   talking = false;
+  openMic = localStorage.getItem('openMic') === '1';
   channel: VoiceChannel = 'team';
   private inMatch = false;
   readonly speaking = new Set<string>();
@@ -79,6 +80,7 @@ export class Voice {
     this.status = 'on';
     this.net.send({ t: 'voice', on: true });
     this.hooks.onChange();
+    if (this.openMic) this.setTalking(true);
   }
 
   disable(): void {
@@ -94,7 +96,16 @@ export class Voice {
     this.hooks.onChange();
   }
 
+  setOpenMic(on: boolean): void {
+    this.openMic = on;
+    localStorage.setItem('openMic', on ? '1' : '0');
+    if (on) this.setTalking(true);
+    else this.setTalking(false);
+    this.hooks.onChange();
+  }
+
   setTalking(on: boolean): void {
+    if (!on && this.openMic) return;
     if (this.status !== 'on' || on === this.talking) return;
     this.talking = on;
     this.applySenders();

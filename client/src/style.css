@@ -1329,6 +1329,19 @@ input[type='range'] {
   background: #1f5a3a !important;
   box-shadow: 0 0 0 5px rgba(63, 220, 122, 0.3);
 }
+.open-mic {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  align-self: flex-start;
+  background: rgba(0, 0, 0, 0.25) !important;
+  border: 1px solid transparent;
+}
+.open-mic.sel {
+  border-color: #3fdc7a;
+  color: #9ff0bf;
+  background: #1f5a3a !important;
+}
 .voice-side {
   display: flex;
   flex-direction: column;
@@ -1579,6 +1592,7 @@ input[type='range'] {
     font-size: 16px;
   }
   .in-game .seg span,
+  .in-game .open-mic span,
   .in-game .voice-hint b {
     display: none;
   }

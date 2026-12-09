@@ -84,6 +84,8 @@ const dict = {
   voiceHold: ['Hold V to talk', 'V ကိုဖိပြီး ပြောပါ'],
   voiceHoldTouch: ['Hold to talk', 'ဖိပြီး ပြောပါ'],
   voiceLive: ['Talking…', 'ပြောနေသည်…'],
+  voiceOpen: ['Mic always on (M)', 'မိုက် အမြဲဖွင့် (M)'],
+  voiceOpenOn: ['Mic on · tap 🎙 to mute', 'မိုက်ဖွင့်ထား · 🎙 နှိပ်ပြီး ပိတ်'],
   voiceTeam: ['Team radio', 'အသင်းရေဒီယို'],
   voiceNear: ['Nearby', 'အနီးနားက'],
   voiceAll: ['Everyone', 'အားလုံး'],
