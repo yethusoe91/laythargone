@@ -207,7 +207,7 @@ export type Gfx = 'auto' | 'high' | 'low';
 
 function weakDevice(): boolean {
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return TOUCH && ((navigator.hardwareConcurrency || 8) <= 4 || (mem !== undefined && mem <= 3));
+  return TOUCH && ((navigator.hardwareConcurrency || 8) <= 4 || (mem !== undefined && mem <= 4));
 }
 
 export class Game {
@@ -264,7 +264,8 @@ export class Game {
   private coachDoneAt = 0;
 
   constructor(canvas: HTMLCanvasElement, hudEl: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.low, powerPreference: 'high-performance' });
+    const antialias = this.gfx === 'high' || (!this.low && !TOUCH);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
     this.applyQuality();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.add(this.world);
