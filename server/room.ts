@@ -60,12 +60,13 @@ export function makeCode(rng: () => number = Math.random): string {
 
 export function sanitizeSettings(s: Partial<RoomSettings> | undefined): RoomSettings {
   const pick = (list: number[], v: unknown, d: number) => (list.includes(Number(v)) ? Number(v) : d);
-  if (s?.practice) return { location: findLocation(String(s.location ?? '')).id, teamSize: 1, targetCuts: 5, duration: 300, practice: true };
+  if (s?.practice) return { location: findLocation(String(s.location ?? '')).id, teamSize: 1, targetCuts: 5, duration: 300, practice: true, bots: true };
   return {
     location: findLocation(String(s?.location ?? '')).id,
     teamSize: pick(TEAM_SIZES, s?.teamSize, DEFAULT_ROOM.teamSize),
     targetCuts: pick(TARGET_CUTS, s?.targetCuts, DEFAULT_ROOM.targetCuts),
     duration: pick(DURATIONS, s?.duration, DEFAULT_ROOM.duration),
+    bots: s?.bots === true,
   };
 }
 
@@ -125,8 +126,30 @@ export class Room {
     if (!p) return;
     this.players.delete(id);
     if (this.hostId === id) this.hostId = this.humans[0]?.id ?? '';
-    if (this.phase === 'playing') this.addBot(p.team);
+    if (this.phase === 'playing') {
+      if (this.settings.bots) this.addBot(p.team);
+      else this.forfeitIfEmpty();
+    }
     this.layout();
+  }
+
+  get canStart(): boolean {
+    if (this.settings.bots) return true;
+    return (['blue', 'red'] as Team[]).every((team) => this.humans.some((h) => h.team === team));
+  }
+
+  setBots(byId: string, on: boolean): void {
+    if (byId !== this.hostId || this.phase !== 'lobby' || this.settings.practice) return;
+    this.settings = { ...this.settings, bots: !!on };
+    this.dirty = true;
+  }
+
+  private forfeitIfEmpty(): void {
+    const empty = (['blue', 'red'] as Team[]).find((team) => !this.humans.some((h) => h.team === team));
+    if (!empty) return;
+    this.phase = 'ended';
+    this.winner = this.humans.length ? (empty === 'blue' ? 'red' : 'blue') : 'draw';
+    this.dirty = true;
   }
 
   switchTeam(id: string): void {
@@ -164,9 +187,9 @@ export class Room {
   }
 
   start(byId: string): void {
-    if (byId !== this.hostId || this.phase === 'playing') return;
+    if (byId !== this.hostId || this.phase === 'playing' || !this.canStart) return;
     for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
-    for (const team of ['blue', 'red'] as Team[]) {
+    if (this.settings.bots) for (const team of ['blue', 'red'] as Team[]) {
       while ([...this.players.values()].filter((p) => p.team === team).length < this.settings.teamSize) this.addBot(team);
     }
     for (const p of this.players.values()) {

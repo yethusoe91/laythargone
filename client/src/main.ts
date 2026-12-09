@@ -200,11 +200,21 @@ function renderKite() {
         <div class="string-stats"><span>💪 ${t('strength')} <b>${'●'.repeat(k.strength)}${'○'.repeat(5 - k.strength)}</b></span><span>🧵 ${t('maxLine')} <b>${stats.maxLine} m</b></span></div>
       </div>
     </div>
-    <div class="row-between"><button data-act="toName">← ${t('back')}</button><button class="primary" data-act="toPlay">${t('play')} →</button></div>`, true);
+    <div class="row-between"><button data-act="toName">← ${t('back')}</button>${state.joinCode ? `<button class="primary" data-act="join">${t('joinCode', { code: esc(state.joinCode) })} →</button>` : `<button class="primary" data-act="toPlay">${t('play')} →</button>`}</div>`, true);
 }
 
 function optionRow(name: keyof typeof state.settings, values: number[], fmt: (v: number) => string) {
   return `<div class="chips">${values.map((v) => `<button class="chip${state.settings[name] === v ? ' sel' : ''}" data-set="${name}:${v}">${fmt(v)}</button>`).join('')}</div>`;
+}
+
+function botsPicker(on: boolean) {
+  const opts: [boolean, Key][] = [[false, 'botsOffLabel'], [true, 'botsOnLabel']];
+  return `<div class="chips">${opts.map(([v, k]) => `<button class="chip${on === v ? ' sel' : ''}" data-bots="${v ? 1 : 0}">${v ? '🤖' : '🙋'} ${t(k)}</button>`).join('')}</div>`;
+}
+
+function canStart(room: RoomInfo): boolean {
+  if (room.settings.bots) return true;
+  return (['blue', 'red'] as Team[]).every((team) => room.players.some((p) => !p.bot && p.team === team));
 }
 
 function teamPicker() {
@@ -223,6 +233,7 @@ function renderPlay() {
         <label>${t('teamSize')}</label>${optionRow('teamSize', TEAM_SIZES, (v) => `${v} v ${v}`)}
         <label>${t('target')}</label>${optionRow('targetCuts', TARGET_CUTS, (v) => `${v} ${t('cuts')}`)}
         <label>${t('time')}</label>${optionRow('duration', DURATIONS, (v) => `${v / 60} min`)}
+        <label>${t('bots')}</label>${botsPicker(state.settings.bots)}
         <label>${t('team')}</label>${teamPicker()}
         <button class="primary full" data-act="create">${t('createRoom')}</button>
       </section>
@@ -277,18 +288,19 @@ function renderLobby() {
     const rows = members
       .map((p) => `<li data-pid="${p.id}" class="${p.id === state.me ? 'me' : ''}${voice.speaking.has(p.id) ? ' talking' : ''}"><canvas class="mini-kite" data-kite='${esc(JSON.stringify(p.kite))}' width="48" height="48"></canvas>${esc(p.name)}${p.id === room.hostId ? ' 👑' : ''}</li>`)
       .join('');
-    const empty = Array.from({ length: Math.max(0, room.settings.teamSize - members.length) }, () => `<li class="empty">🤖 ${t('bot')}</li>`).join('');
+    const empty = Array.from({ length: Math.max(0, room.settings.teamSize - members.length) }, () => `<li class="empty">${room.settings.bots ? `🤖 ${t('bot')}` : `· ${t('open')}`}</li>`).join('');
     return `<div class="team-col ${team}"><h3 style="color:${TEAM_COLORS[team]}">${t(team)}</h3><ul>${rows}${empty}</ul></div>`;
   };
   return shell(`<h2>${t('lobby')} <span class="code-big">${room.code}</span></h2>
     <p class="note">${t('roomPlace')}: <b>${esc(loc.name)}</b> · ${esc(loc.nameMy)} · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
     <div class="share"><span>${t('share')}</span><input readonly value="${esc(shareLink(room.code))}" id="share" /><button data-act="copy">${t('copy')}</button></div>
     <div class="teams">${col('blue')}${col('red')}</div>
-    <p class="note">${t('botsFill')}</p>
+    ${isHost ? botsPicker(room.settings.bots) : ''}
+    <p class="note">${t(room.settings.bots ? 'botsFill' : 'botsOff')}${canStart(room) ? '' : ` <b>${t('needBothTeams')}</b>`}</p>
     <div class="voice-slot"></div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button>
       <div class="row-gap"><button data-act="switch">⇄ ${t('switchTeam')}</button>
-      ${isHost ? `<button class="primary" data-act="start">${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
+      ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
 }
 
 function renderEnd() {
@@ -308,7 +320,7 @@ function renderEnd() {
     <div class="teams">${col('blue')}${col('red')}</div>
     <div class="voice-slot"></div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button>
-    ${isHost ? `<button class="primary" data-act="rematch">${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`, true);
+    ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`, true);
 }
 
 function renderMenu() {
@@ -480,7 +492,13 @@ screens.addEventListener('click', (e) => {
   }
   if (d.set) {
     const [k, v] = d.set.split(':');
-    (state.settings as Record<string, number>)[k] = Number(v);
+    (state.settings as unknown as Record<string, number>)[k] = Number(v);
+    return render();
+  }
+  if (d.bots !== undefined) {
+    const on = d.bots === '1';
+    if (state.step === 'lobby') net.send({ t: 'bots', on });
+    else state.settings.bots = on;
     return render();
   }
   if (d.team !== undefined) {

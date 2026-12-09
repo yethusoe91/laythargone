@@ -3,13 +3,49 @@ import { DEFAULT_KITE } from '../shared/config.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
 import { Room, sanitizeName, sanitizeSettings } from '../server/room.ts';
 
-function makeRoom(teamSize = 2) {
+function makeRoom(teamSize = 2, bots = true) {
   const sent: ServerMsg[] = [];
-  const room = new Room('TEST', sanitizeSettings({ location: 'botahtaung', teamSize, targetCuts: 5, duration: 120 }), (_to, m) => sent.push(m));
+  const room = new Room('TEST', sanitizeSettings({ location: 'botahtaung', teamSize, targetCuts: 5, duration: 120, bots }), (_to, m) => sent.push(m));
   return { room, sent };
 }
 
 describe('Room', () => {
+  it('without bots a 2-player room plays 1 v 1', () => {
+    const { room } = makeRoom(2, false);
+    room.addHuman('a', 'Aye', DEFAULT_KITE);
+    room.addHuman('b', 'Bo', DEFAULT_KITE);
+    room.start('a');
+    expect(room.phase).toBe('playing');
+    expect([...room.players.values()].every((p) => !p.bot)).toBe(true);
+    expect(room.players.size).toBe(2);
+  });
+
+  it('without bots start needs a player on each team', () => {
+    const { room } = makeRoom(2, false);
+    room.addHuman('a', 'Aye', DEFAULT_KITE, 'blue');
+    room.addHuman('b', 'Bo', DEFAULT_KITE, 'blue');
+    room.start('a');
+    expect(room.phase).toBe('lobby');
+    room.setBots('a', true);
+    room.start('a');
+    expect(room.phase).toBe('playing');
+  });
+
+  it('without bots a team leaving forfeits', () => {
+    const { room } = makeRoom(2, false);
+    room.addHuman('a', 'Aye', DEFAULT_KITE);
+    room.addHuman('b', 'Bo', DEFAULT_KITE);
+    room.start('a');
+    room.removeHuman('b');
+    expect(room.players.size).toBe(1);
+    expect(room.phase).toBe('ended');
+    expect(room.winner).toBe('blue');
+  });
+
+  it('bots default to off', () => {
+    expect(sanitizeSettings({}).bots).toBe(false);
+  });
+
   it('first human becomes host and teams auto-balance', () => {
     const { room } = makeRoom();
     room.addHuman('a', 'Aye', DEFAULT_KITE);
@@ -82,7 +118,7 @@ describe('Room', () => {
 
   it('sanitizes names and settings', () => {
     expect(sanitizeName('<b>very long name indeed yes</b>')).toBe('bvery long name');
-    expect(sanitizeSettings({ teamSize: 99 as never, location: 'nowhere' })).toMatchObject({ teamSize: 2, targetCuts: 5, duration: 120, location: 'pyithu' });
+    expect(sanitizeSettings({ teamSize: 99 as never, location: 'nowhere' })).toMatchObject({ teamSize: 1, targetCuts: 5, duration: 120, location: 'pyithu' });
   });
 });
 
@@ -127,7 +163,7 @@ describe('Practice room', () => {
 describe('client-driven kites', () => {
   it('uses reported state, ignores stale life, and falls back to inputs', () => {
     const sent: ServerMsg[] = [];
-    const room = new Room('CDK', sanitizeSettings({ teamSize: 2 }), (_to, m) => sent.push(m));
+    const room = new Room('CDK', sanitizeSettings({ teamSize: 2, bots: true }), (_to, m) => sent.push(m));
     room.addHuman('a', 'Aye', DEFAULT_KITE);
     room.start('a');
     const me = room.players.get('a')!;
@@ -149,7 +185,7 @@ describe('client-driven kites', () => {
 describe('away players', () => {
   it('lets a bot fly an away player and hands control back', () => {
     const sent: ServerMsg[] = [];
-    const room = new Room('AWY', sanitizeSettings({ teamSize: 2 }), (_to, m) => sent.push(m));
+    const room = new Room('AWY', sanitizeSettings({ teamSize: 2, bots: true }), (_to, m) => sent.push(m));
     room.addHuman('a', 'Aye', DEFAULT_KITE);
     room.start('a');
     const me = room.players.get('a')!;
