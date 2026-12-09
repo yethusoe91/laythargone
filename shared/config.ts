@@ -1,7 +1,7 @@
 export type Team = 'blue' | 'red';
 export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird' | 'delta';
 export type KitePattern = 'quarters' | 'cross' | 'moon' | 'face' | 'rays' | 'stripes' | 'spots' | 'solid';
-export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle' | 'station';
+export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle' | 'station' | 'kandawgyi' | 'ubein' | 'beach' | 'karst';
 
 export interface KiteConfig {
   shape: KiteShape;
@@ -132,6 +132,74 @@ export const LOCATIONS: LocationDef[] = [
     standHeight: 0,
     weather: 'Humid',
     tempC: 30,
+  },
+  {
+    id: 'kandawgyi',
+    name: 'Kandawgyi Lake',
+    nameMy: 'ကန်တော်ကြီး',
+    area: 'Shwedagon view, Yangon',
+    city: 'Yangon',
+    lat: 16.79,
+    lng: 96.16,
+    scenery: 'kandawgyi',
+    skyTop: '#3d6cc4',
+    skyHorizon: '#f6c592',
+    ground: '#5b8c3e',
+    windBase: 14,
+    standHeight: 0,
+    weather: 'Warm',
+    tempC: 30,
+  },
+  {
+    id: 'ubein',
+    name: 'U Bein Bridge',
+    nameMy: 'ဦးပိန်တံတား',
+    area: 'Taungthaman Lake, Amarapura',
+    city: 'Amarapura',
+    lat: 21.892,
+    lng: 96.059,
+    scenery: 'ubein',
+    skyTop: '#5b5fa8',
+    skyHorizon: '#f7a25e',
+    ground: '#8f9a5a',
+    windBase: 15,
+    standHeight: 0,
+    weather: 'Sunset',
+    tempC: 28,
+  },
+  {
+    id: 'ngapali',
+    name: 'Ngapali Beach',
+    nameMy: 'ငပလီ ကမ်းခြေ',
+    area: 'Thandwe, Rakhine',
+    city: 'Ngapali',
+    lat: 18.411,
+    lng: 94.312,
+    scenery: 'beach',
+    skyTop: '#2f86d6',
+    skyHorizon: '#cfeefa',
+    ground: '#e8d6a8',
+    windBase: 24,
+    standHeight: 0,
+    weather: 'Sea breeze',
+    tempC: 29,
+  },
+  {
+    id: 'hpaan',
+    name: 'Hpa-An Fields',
+    nameMy: 'ဘားအံ လယ်ကွင်း',
+    area: 'Mount Zwegabin, Kayin',
+    city: 'Hpa-An',
+    lat: 16.889,
+    lng: 97.634,
+    scenery: 'karst',
+    skyTop: '#4f8fd2',
+    skyHorizon: '#e6efd8',
+    ground: '#7fb04a',
+    windBase: 13,
+    standHeight: 0,
+    weather: 'Green',
+    tempC: 27,
   },
 ];
 
