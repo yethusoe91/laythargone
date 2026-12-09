@@ -167,3 +167,19 @@ describe('string hooking', () => {
     expect(run(crossed)).toHaveLength(0);
   });
 });
+
+describe('client-reported kite state', () => {
+  it('accepts a reachable position and clamps a teleport', async () => {
+    const { acceptReported, newKite } = await import('../shared/sim.ts');
+    const k = { ...newKite(() => 0.5) };
+    const near = { phi: k.phi + 0.02, theta: k.theta + 0.01, len: k.len + 0.3, heading: 0.4, pulling: true, letOut: false };
+    expect(acceptReported(k, near, 0.05, 120)).toBe(true);
+    expect(k.phi).toBeCloseTo(near.phi);
+    expect(k.pulling).toBe(true);
+    const before = k.phi;
+    expect(acceptReported(k, { ...near, phi: 1.1, len: 500 }, 0.05, 120)).toBe(false);
+    expect(Math.abs(k.phi - before)).toBeLessThan(0.2);
+    expect(k.len).toBeLessThan(near.len + 3);
+    expect(acceptReported(k, { ...near, phi: Number.NaN }, 0.05, 120)).toBe(false);
+  });
+});

@@ -39,7 +39,20 @@ export interface RoomInfo {
   winner: Team | 'draw' | null;
 }
 
-export type KiteSnap = [id: string, phi: number, theta: number, len: number, heading: number, alive: 0 | 1, wear: number, pulling: 0 | 1, lettingOut: 0 | 1];
+export type KiteSnap = [
+  id: string,
+  phi: number,
+  theta: number,
+  len: number,
+  heading: number,
+  alive: 0 | 1,
+  wear: number,
+  pulling: 0 | 1,
+  lettingOut: 0 | 1,
+  hooked: 0 | 1,
+  life: number,
+  spinDir: number,
+];
 
 export interface Snapshot {
   t: 'snap';
@@ -65,6 +78,7 @@ export type ClientMsg =
   | { t: 'create'; name: string; kite: KiteConfig; settings: RoomSettings; team?: Team }
   | { t: 'join'; code: string; name: string; kite: KiteConfig; team?: Team }
   | { t: 'input'; steer: number; pull: boolean; letOut: boolean }
+  | { t: 'state'; life: number; phi: number; theta: number; len: number; heading: number; pulling: boolean; letOut: boolean }
   | { t: 'switch' }
   | { t: 'start' }
   | { t: 'rematch' }

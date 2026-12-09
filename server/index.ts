@@ -154,6 +154,9 @@ function onConnection(ws: WebSocket) {
       case 'input':
         room?.setInput(id, msg);
         break;
+      case 'state':
+        room?.setState(id, msg);
+        break;
       case 'switch':
         room?.switchTeam(id);
         break;

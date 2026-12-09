@@ -238,6 +238,7 @@ function renderMenu() {
 }
 
 function render() {
+  game.inputEnabled = !state.menuOpen;
   const inGame = state.step === 'game';
   hudEl.hidden = !inGame;
   document.body.classList.toggle('in-game', inGame);
@@ -409,6 +410,9 @@ screens.addEventListener('click', (e) => {
 game.hud.onMenu = () => {
   state.menuOpen = true;
   render();
+};
+game.onState = (s) => {
+  if (state.step === 'game') net.send({ t: 'state', ...s });
 };
 game.onInput = (input) => {
   if (state.step === 'game' && !state.menuOpen) net.send({ t: 'input', ...input });

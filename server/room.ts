@@ -20,6 +20,8 @@ import {
   newKite,
   pointsForStreak,
   resolveContacts,
+  acceptReported,
+  type ReportedKite,
   respawnKite,
   stepKite,
   type BotMemory,
@@ -30,6 +32,7 @@ import {
 } from '../shared/sim.ts';
 
 const BOT_NAMES = ['Ko Zaw', 'Ma Hnin', 'Aung Aung', 'Thura', 'Su Su', 'Min Min', 'Nilar', 'Kyaw Gyi', 'Phyo', 'Moe Moe', 'Zarni', 'Ei Ei'];
+const CLIENT_STATE_TIMEOUT = 0.5;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export interface RoomPlayer extends SimPlayer {
@@ -43,6 +46,8 @@ export interface RoomPlayer extends SimPlayer {
   joinOrder: number;
   memory?: BotMemory;
   dummy?: boolean;
+  life: number;
+  reportedAt: number;
 }
 
 export function makeCode(rng: () => number = Math.random): string {
@@ -131,6 +136,14 @@ export class Room {
     this.layout();
   }
 
+  setState(id: string, r: ReportedKite & { life: number }): void {
+    const p = this.players.get(id);
+    if (!p || p.bot || this.phase !== 'playing' || r.life !== p.life) return;
+    if (!p.kite.alive) return;
+    acceptReported(p.kite, r, p.reportedAt >= 0 ? this.time - p.reportedAt : 0.05, p.maxLine);
+    p.reportedAt = this.time;
+  }
+
   setInput(id: string, input: PlayerInput): void {
     const p = this.players.get(id);
     if (!p || p.bot) return;
@@ -145,6 +158,8 @@ export class Room {
     }
     for (const p of this.players.values()) {
       p.kite = newKite(this.rng);
+      p.life++;
+      p.reportedAt = -1;
       p.cuts = 0;
       p.points = 0;
       p.streak = 0;
@@ -171,10 +186,15 @@ export class Room {
     const all = [...this.players.values()];
     for (const p of all) {
       if (!p.kite.alive) {
-        if (this.time >= p.kite.respawnAt) respawnKite(p.kite, this.rng);
+        if (this.time >= p.kite.respawnAt) {
+          respawnKite(p.kite, this.rng);
+          p.life++;
+          p.reportedAt = -1;
+        }
         continue;
       }
       if (p.dummy) continue;
+      if (!p.bot && p.reportedAt >= 0 && this.time - p.reportedAt < CLIENT_STATE_TIMEOUT) continue;
       const input = p.bot && p.memory ? botThink(p, all, this.time, p.memory, this.rng) : p.input;
       stepKite(p.kite, input, dt, this.wind, p.maxLine);
     }
@@ -236,6 +256,9 @@ export class Room {
         r(p.kite.wear),
         p.kite.pulling ? 1 : 0,
         p.kite.lettingOut ? 1 : 0,
+        p.kite.hooked ? 1 : 0,
+        p.life,
+        p.kite.spinDir,
       ]),
       touch: this.touch,
       board: [...this.players.values()].map((p) => ({ id: p.id, cuts: p.cuts, points: p.points, streak: p.streak })),
@@ -273,6 +296,8 @@ export class Room {
       points: 0,
       streak: 0,
       joinOrder: this.seq++,
+      life: 0,
+      reportedAt: -1,
       memory: bot ? { nextThink: 0, input: { steer: 0, pull: false, letOut: false }, skill: 0.55 + this.rng() * 0.35 } : undefined,
     };
   }

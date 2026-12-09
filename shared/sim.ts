@@ -64,6 +64,34 @@ const THETA_MAX = 1.35;
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+export interface ReportedKite {
+  phi: number;
+  theta: number;
+  len: number;
+  heading: number;
+  pulling: boolean;
+  letOut: boolean;
+}
+
+export function acceptReported(k: KiteState, r: ReportedKite, elapsed: number, maxLine: number): boolean {
+  const nums = [r.phi, r.theta, r.len, r.heading];
+  if (!k.alive || nums.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return false;
+  const span = clamp(elapsed, 0.02, 1) + 0.1;
+  const maxAngle = (PULL_SPEED * 1.25 * span) / Math.max(MIN_LINE, Math.min(k.len, r.len)) + 0.02;
+  const dPhi = r.phi - k.phi;
+  const dTheta = r.theta - k.theta;
+  const d = Math.hypot(dPhi, dTheta);
+  const f = d > maxAngle ? maxAngle / d : 1;
+  k.phi = clamp(k.phi + dPhi * f, -PHI_LIMIT, PHI_LIMIT);
+  k.theta = clamp(k.theta + dTheta * f, THETA_MIN, THETA_MAX);
+  const maxLen = Math.max(LETOUT_RATE, REEL_RATE) * 1.25 * span + 0.5;
+  k.len = clamp(k.len + clamp(r.len - k.len, -maxLen, maxLen), MIN_LINE, maxLine);
+  k.heading = wrapAngle(r.heading);
+  k.pulling = !!r.pulling;
+  k.lettingOut = !!r.letOut && !r.pulling;
+  return f === 1;
+}
+
 export function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }

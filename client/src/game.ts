@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
-import { kitePosition, wrapAngle, type PlayerInput, type Vec3 } from '../../shared/sim.ts';
+import { clamp, kitePosition, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, unlockSfx } from './sfx.ts';
 import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
 import { animateScenery, buildScenery } from './scenery.ts';
 
+const INTERP_DELAY = 0.12;
+const STATE_SEND_MS = 50;
 const CAM_BACK = 4.6;
 const CAM_UP = 1.25;
 const KITE_SCALE = 2.6;
@@ -195,6 +197,8 @@ function makeFlyer(team: Team): THREE.Group {
 export class Game {
   readonly hud: Hud;
   onInput: ((input: PlayerInput) => void) | null = null;
+  onState: ((state: ReportedKite & { life: number }) => void) | null = null;
+  inputEnabled = true;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 3000);
@@ -209,9 +213,12 @@ export class Game {
   private loc: LocationDef | null = null;
   private room: RoomInfo | null = null;
   private me = '';
-  private prev: Map<string, KiteSnap> = new Map();
-  private cur: Map<string, KiteSnap> = new Map();
-  private curAt = 0;
+  private buf: { t: number; kites: Map<string, KiteSnap> }[] = [];
+  private clockOffset = 0;
+  private span = { a: new Map<string, KiteSnap>(), b: new Map<string, KiteSnap>(), f: 0 };
+  private pred: KiteState | null = null;
+  private predLife = -1;
+  private lastStateSent = 0;
   private lastSnap: Snapshot | null = null;
   private hudSnap: Snapshot | null = null;
   private lookTarget = new THREE.Vector3(0, 30, -60);
@@ -393,8 +400,9 @@ export class Game {
     }
     const nowPlaying = room.phase === 'playing';
     if (nowPlaying && !this.playing) {
-      this.prev.clear();
-      this.cur.clear();
+      this.buf = [];
+      this.pred = null;
+      this.predLife = -1;
       this.hud.mount(room, this.me);
       this.camReady = false;
       this.coachStep = 0;
@@ -414,7 +422,7 @@ export class Game {
   positionOf(id: string): Vec3 | null {
     const v = this.visuals.get(id);
     if (!v) return null;
-    const alive = this.cur.get(id)?.[5] === 1;
+    const alive = this.buf.at(-1)?.kites.get(id)?.[5] === 1;
     return alive ? { x: v.pos.x, y: v.pos.y, z: v.pos.z } : v.info.anchor;
   }
 
@@ -479,10 +487,19 @@ export class Game {
   }
 
   applySnapshot(s: Snapshot): void {
-    this.prev = this.cur;
-    this.cur = new Map(s.kites.map((k) => [k[0], k]));
-    this.curAt = performance.now();
+    const local = performance.now() / 1000;
+    const last = this.buf.at(-1);
+    if (!last || s.time < last.t) {
+      this.buf = [];
+      this.clockOffset = local - s.time;
+    } else {
+      this.clockOffset = Math.min(local - s.time, this.clockOffset + 0.0005);
+    }
+    const kites = new Map(s.kites.map((k) => [k[0], k]));
+    this.buf.push({ t: s.time, kites });
+    if (this.buf.length > 40) this.buf.shift();
     this.lastSnap = s;
+    this.syncPrediction(kites.get(this.me));
     this.setTouching(this.playing && s.touch.some(([a, b]) => a === this.me || b === this.me));
   }
 
@@ -533,22 +550,72 @@ export class Game {
     this.bursts.push({ points, vel, start: performance.now() });
   }
 
+  private syncPrediction(k: KiteSnap | undefined) {
+    if (!k) {
+      this.pred = null;
+      return;
+    }
+    if (k[5] !== 1) {
+      if (this.pred) this.pred.alive = false;
+      this.predLife = k[10];
+      return;
+    }
+    if (!this.pred || !this.pred.alive || this.predLife !== k[10]) {
+      this.pred = { ...newKite(), phi: k[1], theta: k[2], len: k[3], heading: k[4], spinDir: k[11] || 1 };
+      this.predLife = k[10];
+    } else if (Math.hypot(k[1] - this.pred.phi, k[2] - this.pred.theta) > 0.25) {
+      this.pred.phi += (k[1] - this.pred.phi) * 0.3;
+      this.pred.theta += (k[2] - this.pred.theta) * 0.3;
+    }
+    this.pred.hooked = k[9] === 1;
+  }
+
+  private updateSpan() {
+    const buf = this.buf;
+    const empty = new Map<string, KiteSnap>();
+    if (!buf.length) {
+      this.span = { a: empty, b: empty, f: 0 };
+      return;
+    }
+    const rt = performance.now() / 1000 - this.clockOffset - INTERP_DELAY;
+    let i = buf.length - 1;
+    while (i > 0 && buf[i].t > rt) i--;
+    const a = buf[i];
+    const b = buf[Math.min(i + 1, buf.length - 1)];
+    this.span = { a: a.kites, b: b.kites, f: b.t > a.t ? clamp((rt - a.t) / (b.t - a.t), 0, 1) : 0 };
+  }
+
   private kiteState(id: string): { phi: number; theta: number; len: number; heading: number; alive: boolean; wear: number; pulling: boolean; lettingOut: boolean } | null {
-    const c = this.cur.get(id);
-    if (!c) return null;
-    const p = this.prev.get(id) ?? c;
-    const a = Math.min(1, (performance.now() - this.curAt) / 50);
-    const lerp = (x: number, y: number) => x + (y - x) * a;
+    const latest = this.buf.at(-1)?.kites.get(id);
+    if (!latest) return null;
+    if (id === this.me && this.pred) {
+      const p = this.pred;
+      return { phi: p.phi, theta: p.theta, len: p.len, heading: p.heading, alive: p.alive, wear: latest[6], pulling: p.pulling, lettingOut: p.lettingOut };
+    }
+    const b = this.span.b.get(id) ?? latest;
+    let a = this.span.a.get(id) ?? b;
+    if (a[5] !== b[5] || a[10] !== b[10]) a = b;
+    const f = this.span.f;
+    const lerp = (x: number, y: number) => x + (y - x) * f;
     return {
-      phi: lerp(p[1], c[1]),
-      theta: lerp(p[2], c[2]),
-      len: lerp(p[3], c[3]),
-      heading: p[4] + wrapAngle(c[4] - p[4]) * a,
-      alive: c[5] === 1,
-      wear: c[6],
-      pulling: c[7] === 1,
-      lettingOut: c[8] === 1,
+      phi: lerp(a[1], b[1]),
+      theta: lerp(a[2], b[2]),
+      len: lerp(a[3], b[3]),
+      heading: a[4] + wrapAngle(b[4] - a[4]) * f,
+      alive: b[5] === 1,
+      wear: latest[6],
+      pulling: b[7] === 1,
+      lettingOut: b[8] === 1,
     };
+  }
+
+  private stepPrediction(now: number, dt: number, maxLine: number) {
+    const p = this.pred;
+    if (!p?.alive || !this.lastSnap) return;
+    stepKite(p, this.currentInput(), dt, this.lastSnap.wind, maxLine);
+    if (now - this.lastStateSent < STATE_SEND_MS) return;
+    this.lastStateSent = now;
+    this.onState?.({ life: this.predLife, phi: p.phi, theta: p.theta, len: p.len, heading: p.heading, pulling: p.pulling, letOut: p.lettingOut });
   }
 
   private frame() {
@@ -593,6 +660,8 @@ export class Game {
   private updatePlay(now: number, time: number, dt: number) {
     const meV = this.visuals.get(this.me);
     const tmp = new THREE.Vector3();
+    this.updateSpan();
+    if (meV) this.stepPrediction(now, dt, meV.info.maxLine);
 
     if (meV) {
       const a = meV.info.anchor;
@@ -804,6 +873,7 @@ export class Game {
   }
 
   private currentInput(): PlayerInput {
+    if (!this.inputEnabled) return { steer: 0, pull: false, letOut: false };
     const k = this.keys;
     const c = this.hud.controls;
     let steer = c.steer;

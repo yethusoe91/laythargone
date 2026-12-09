@@ -123,3 +123,25 @@ describe('Practice room', () => {
     expect(snap.t === 'snap' && snap.touch).toContainEqual(['a', target.id]);
   });
 });
+
+describe('client-driven kites', () => {
+  it('uses reported state, ignores stale life, and falls back to inputs', () => {
+    const sent: ServerMsg[] = [];
+    const room = new Room('CDK', sanitizeSettings({ teamSize: 2 }), (_to, m) => sent.push(m));
+    room.addHuman('a', 'Aye', DEFAULT_KITE);
+    room.start('a');
+    const me = room.players.get('a')!;
+    const life = me.life;
+    room.tick(0.05);
+    const k = { ...me.kite };
+    room.setState('a', { life, phi: k.phi + 0.01, theta: k.theta, len: k.len, heading: 0, pulling: false, letOut: false });
+    room.setState('a', { life: life + 5, phi: 0.9, theta: k.theta, len: k.len, heading: 0, pulling: false, letOut: false });
+    expect(me.kite.phi).toBeCloseTo(k.phi + 0.01);
+    room.tick(0.05);
+    expect(me.kite.phi).toBeCloseTo(k.phi + 0.01);
+    const snap = sent.filter((m) => m.t === 'snap').pop()!;
+    expect(snap.t === 'snap' && snap.kites.find((x) => x[0] === 'a')![10]).toBe(life);
+    for (let i = 0; i < 12; i++) room.tick(0.05);
+    expect(me.kite.phi).not.toBeCloseTo(k.phi + 0.01, 4);
+  });
+});
