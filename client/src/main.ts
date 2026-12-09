@@ -227,7 +227,7 @@ function swatches(which: 'primary' | 'secondary' | 'accent') {
 function renderKite() {
   const k = state.kite;
   const stats = stringStats(k.strength);
-  const shapeNames: Record<string, string> = { fighter: 'Fighter', hexagon: 'Hexagon', diamond: 'Diamond', butterfly: 'Butterfly', bird: 'Bird', delta: 'Delta' };
+  const shapeNames: Record<string, string> = { fighter: 'Fighter', hexagon: 'Hexagon', diamond: 'Diamond', butterfly: 'Butterfly', bird: 'Bird', delta: 'Delta', star: 'Star', heart: 'Heart', fish: 'Fish', crescent: 'Crescent', rokkaku: 'Rokkaku', lotus: 'Lotus' };
   const patternNames: Record<string, string> = { quarters: 'Four blocks', cross: 'Cross', moon: 'Moon & drop', face: 'Face', rays: 'Rays', stripes: 'Stripes', spots: 'Spots', solid: 'Plain' };
   return shell(`<h2>${t('kiteSetup')}</h2>
     <div class="kite-builder">

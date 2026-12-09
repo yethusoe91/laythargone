@@ -6,6 +6,25 @@ type Pt = [number, number];
 
 const mirror = (half: Pt[]): Pt[] => [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y] as Pt)];
 
+const arc = (cx: number, cy: number, r: number, from: number, to: number, n: number): Pt[] =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const a = from + ((to - from) * i) / n;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as Pt;
+  });
+
+const star = (outer: number, inner: number): Pt[] =>
+  Array.from({ length: 10 }, (_, i) => {
+    const a = Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? inner : outer;
+    return [Math.cos(a) * r, Math.sin(a) * r - 0.04] as Pt;
+  });
+
+const heart = (): Pt[] =>
+  Array.from({ length: 40 }, (_, i) => {
+    const t = (i / 40) * Math.PI * 2;
+    return [0.04 * 16 * Math.sin(t) ** 3, 0.04 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) + 0.1] as Pt;
+  });
+
 export const OUTLINES: Record<KiteShape, Pt[]> = {
   fighter: [[0, 0.6], [0.6, 0], [0.04, -0.56], [0.15, -0.72], [-0.15, -0.72], [-0.04, -0.56], [-0.6, 0]],
   hexagon: [[0, 0.55], [0.48, 0.28], [0.48, -0.28], [0, -0.55], [-0.48, -0.28], [-0.48, 0.28]],
@@ -13,6 +32,12 @@ export const OUTLINES: Record<KiteShape, Pt[]> = {
   butterfly: mirror([[0, 0.38], [0.14, 0.5], [0.42, 0.62], [0.66, 0.5], [0.6, 0.18], [0.36, 0.02], [0.5, -0.2], [0.44, -0.46], [0.22, -0.5], [0.08, -0.3], [0, -0.42]]),
   bird: mirror([[0, 0.6], [0.1, 0.38], [0.36, 0.34], [0.72, 0.18], [0.3, 0.02], [0.16, -0.12], [0.34, -0.62], [0.06, -0.3], [0, -0.36]]),
   delta: mirror([[0, 0.62], [0.66, -0.3], [0.5, -0.26], [0.36, -0.4], [0.2, -0.3], [0, -0.44]]),
+  star: star(0.7, 0.3),
+  heart: heart(),
+  fish: mirror([[0, 0.64], [0.18, 0.54], [0.3, 0.34], [0.34, 0.1], [0.28, -0.14], [0.16, -0.34], [0.1, -0.42], [0.44, -0.7], [0.22, -0.66], [0, -0.52]]),
+  crescent: [...arc(0, 0.02, 0.66, Math.PI * 0.88, Math.PI * 2.12, 28), ...arc(0, 0.26, 0.52, Math.PI * 2.04, Math.PI * 0.96, 24)],
+  rokkaku: [[-0.4, 0.66], [0.4, 0.66], [0.56, 0.3], [0.4, -0.66], [-0.4, -0.66], [-0.56, 0.3]],
+  lotus: mirror([[0, 0.68], [0.12, 0.34], [0.4, 0.54], [0.36, 0.16], [0.68, 0.2], [0.46, -0.2], [0.22, -0.36], [0, -0.4]]),
 };
 
 export interface RibbonSpec {
@@ -39,6 +64,18 @@ export const RIBBONS: Record<KiteShape, RibbonSpec[]> = {
   ],
   bird: [],
   delta: [{ at: [0, -0.44], count: 3, length: 1.4, width: 0.08 }],
+  star: [
+    { at: [-0.38, -0.56], count: 2, length: 1.2, width: 0.05 },
+    { at: [0.38, -0.56], count: 2, length: 1.2, width: 0.05 },
+  ],
+  heart: [{ at: [0, -0.58], count: 3, length: 1.5, width: 0.07 }],
+  fish: [],
+  crescent: [
+    { at: [-0.52, 0.42], count: 2, length: 0.9, width: 0.04 },
+    { at: [0.52, 0.42], count: 2, length: 0.9, width: 0.04 },
+  ],
+  rokkaku: [{ at: [0, -0.66], count: 2, length: 1.8, width: 0.08 }],
+  lotus: [{ at: [0, -0.4], count: 3, length: 1.3, width: 0.06 }],
 };
 
 export function ribbonColors(k: KiteConfig): string[] {
@@ -199,6 +236,33 @@ function paintFrame(ctx: CanvasRenderingContext2D, k: KiteConfig) {
     case 'butterfly':
     case 'bird':
       line([0, 0.5], [0, -0.36]);
+      break;
+    case 'star':
+      line([0, 0.66], [0, -0.3]);
+      line([-0.66, 0.18], [0.66, 0.18]);
+      break;
+    case 'heart':
+      line([0, 0.3], [0, -0.58]);
+      line([-0.6, 0.3], [0.6, 0.3]);
+      break;
+    case 'fish':
+      line([0, 0.64], [0, -0.52]);
+      circle(ctx, PAPER_WHITE, 0, 0.42, 0.075);
+      circle(ctx, INK, 0, 0.42, 0.04);
+      break;
+    case 'crescent':
+      ctx.beginPath();
+      ctx.arc(0, 0.02, 0.6, Math.PI * 0.92, Math.PI * 2.08);
+      ctx.stroke();
+      break;
+    case 'rokkaku':
+      line([0, 0.66], [0, -0.66]);
+      line([-0.56, 0.3], [0.56, 0.3]);
+      line([-0.48, -0.18], [0.48, -0.18]);
+      break;
+    case 'lotus':
+      line([0, 0.66], [0, -0.4]);
+      line([-0.6, 0.16], [0.6, 0.16]);
       break;
   }
 }

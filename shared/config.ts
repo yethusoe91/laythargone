@@ -1,5 +1,5 @@
 export type Team = 'blue' | 'red';
-export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird' | 'delta';
+export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird' | 'delta' | 'star' | 'heart' | 'fish' | 'crescent' | 'rokkaku' | 'lotus';
 export type KitePattern = 'quarters' | 'cross' | 'moon' | 'face' | 'rays' | 'stripes' | 'spots' | 'solid';
 export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle' | 'station' | 'kandawgyi' | 'ubein' | 'beach' | 'karst';
 
@@ -203,7 +203,7 @@ export const LOCATIONS: LocationDef[] = [
   },
 ];
 
-export const SHAPES: KiteShape[] = ['fighter', 'hexagon', 'diamond', 'butterfly', 'bird', 'delta'];
+export const SHAPES: KiteShape[] = ['fighter', 'hexagon', 'diamond', 'butterfly', 'bird', 'delta', 'star', 'heart', 'fish', 'crescent', 'rokkaku', 'lotus'];
 export const PATTERNS: KitePattern[] = ['quarters', 'cross', 'moon', 'face', 'rays', 'stripes', 'spots', 'solid'];
 export const PALETTE = [
   '#ff4f9a', '#1b1b1b', '#f7f4ec', '#0f9d58', '#6a2fc0', '#ffd400',
@@ -217,6 +217,12 @@ export const SHAPE_DEFAULTS: Record<KiteShape, KitePattern> = {
   butterfly: 'spots',
   bird: 'stripes',
   delta: 'rays',
+  star: 'quarters',
+  heart: 'solid',
+  fish: 'stripes',
+  crescent: 'moon',
+  rokkaku: 'cross',
+  lotus: 'rays',
 };
 
 export const TEAM_COLORS: Record<Team, string> = { blue: '#2f6bff', red: '#ff3b4a' };
