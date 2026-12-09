@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
 import { weatherKind } from '../../shared/weather.ts';
-import { clamp, kitePosition, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
+import { CAM_BACK, CAM_UP, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
@@ -12,10 +12,10 @@ import { animateScenery, buildScenery } from './scenery.ts';
 
 const INTERP_DELAY = 0.12;
 const STATE_SEND_MS = 50;
-const CAM_BACK = 4.6;
-const CAM_UP = 1.25;
 const KITE_SCALE = 2.6;
 const LINE_POINTS = 18;
+const ARM_UP = 2.1;
+const ARM_DOWN = 0.15;
 
 interface KiteVisual {
   info: PlayerInfo;
@@ -189,7 +189,8 @@ function makeFlyer(team: Team): THREE.Group {
     hand.position.y = -0.56;
     arm.add(hand);
     arm.position.set(side * 0.3, 1.5, 0);
-    arm.rotation.set(2.1, 0, side * -0.2);
+    arm.rotation.set(ARM_UP, 0, side * -0.2);
+    arm.name = 'arm';
     g.add(arm);
   }
   return g;
@@ -908,13 +909,20 @@ export class Game {
       }
 
       const mine = v.info.id === this.me;
-      const start = new THREE.Vector3(v.info.anchor.x, v.info.anchor.y + 0.25, v.info.anchor.z - 0.35);
+      const hand = handPoint(v.info.anchor);
+      const start = new THREE.Vector3(hand.x, hand.y, hand.z);
       if (st.alive) {
-        this.drawLine(v.line, start, v.pos, st.pulling ? 0.01 : st.lettingOut ? 0.06 : 0.035);
+        this.drawLine(v.line, start, v.pos, stringSag(st));
         v.line.visible = true;
       } else {
-        v.line.visible = false;
+        const dir = new THREE.Vector3(v.pos.x - start.x, 0, v.pos.z - start.z);
+        if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
+        dir.normalize();
+        const lower = new THREE.Vector3(start.x, start.y - 1.15, start.z);
+        this.drawLine(v.line, lower, lower.clone().addScaledVector(dir, 3.5).setY(0.06), 0.02);
+        v.line.visible = true;
       }
+      if (v.flyer) this.poseFlyer(v.flyer, st.alive, dt);
 
       const screen = v.pos.clone().add(new THREE.Vector3(0, KITE_SCALE * 0.9, 0)).project(this.camera);
       const visible = st.alive && screen.z < 1 && Math.abs(screen.x) < 1.1 && Math.abs(screen.y) < 1.1;
@@ -1018,16 +1026,19 @@ export class Game {
     animateRibbons(v.ribbons, time + a.x);
   }
 
+  private poseFlyer(flyer: THREE.Group, holding: boolean, dt: number) {
+    const target = holding ? ARM_UP : ARM_DOWN;
+    const k = Math.min(1, dt * 6);
+    for (const arm of flyer.children) {
+      if (arm.name !== 'arm') continue;
+      arm.rotation.x += (target - arm.rotation.x) * k;
+    }
+  }
+
   private drawLine(line: THREE.Line, from: THREE.Vector3, to: THREE.Vector3, sag: number) {
     const attr = line.geometry.attributes.position as THREE.BufferAttribute;
-    const len = from.distanceTo(to);
-    for (let i = 0; i < LINE_POINTS; i++) {
-      const f = i / (LINE_POINTS - 1);
-      const x = from.x + (to.x - from.x) * f;
-      const y = from.y + (to.y - from.y) * f - Math.sin(f * Math.PI) * len * sag;
-      const z = from.z + (to.z - from.z) * f;
-      attr.setXYZ(i, x, y, z);
-    }
+    const pts = stringPath(from, to, sag, LINE_POINTS - 1);
+    pts.forEach((p, i) => attr.setXYZ(i, p.x, p.y, p.z));
     attr.needsUpdate = true;
     line.geometry.computeBoundingSphere();
   }

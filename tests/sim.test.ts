@@ -141,14 +141,15 @@ describe('voice', () => {
 
 describe('string hooking', () => {
   it('keeps crossed strings hooked until they pull far apart', async () => {
-    const { resolveContacts, newKite, kitePosition, segmentDistance, project, viewPoint, HOOK_RELEASE_DIST, CONTACT_DIST, VIEW_CONTACT, VIEW_RELEASE } = await import('../shared/sim.ts');
+    const { resolveContacts, newKite, kitePosition, segmentDistance, screenDistance, eyeOf, HOOK_RELEASE_DIST, CONTACT_DIST, VIEW_CONTACT, VIEW_RELEASE } = await import('../shared/sim.ts');
     const mk = (id: string, team: 'blue' | 'red', x: number, phi: number) => ({ id, team, anchor: { x, y: 1, z: 0 }, kite: { ...newKite(() => 0.5), phi }, mult: 1, maxLine: 120 });
     const a = mk('a', 'blue', -4, 0.2);
     const b = mk('b', 'red', 4, -0.2);
     const dist = () => segmentDistance(a.anchor, kitePosition(a.anchor, a.kite), b.anchor, kitePosition(b.anchor, b.kite)).dist;
     const seen = () => {
-      const v = viewPoint([a, b]);
-      return segmentDistance(project(a.anchor, v), project(kitePosition(a.anchor, a.kite), v), project(b.anchor, v), project(kitePosition(b.anchor, b.kite), v)).dist;
+      const ka = kitePosition(a.anchor, a.kite);
+      const kb = kitePosition(b.anchor, b.kite);
+      return Math.max(screenDistance(eyeOf(a.anchor, ka), ka, a.anchor, ka, b.anchor, kb), screenDistance(eyeOf(b.anchor, kb), kb, a.anchor, ka, b.anchor, kb));
     };
     const run = (prev: [string, string][] = []) => {
       const out: [string, string][] = [];
@@ -191,23 +192,47 @@ describe('client-reported kite state', () => {
 });
 
 describe('on-screen crossing', () => {
-  it('counts strings that cross on screen even when 3D apart', async () => {
-    const { resolveContacts, newKite, kitePosition, segmentDistance, CONTACT_DIST } = await import('../shared/sim.ts');
-    const a = { id: 'a', team: 'blue' as const, anchor: { x: -5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: 0.45, theta: 0.7, len: 30 }, mult: 1, maxLine: 120 };
-    const b = { id: 'b', team: 'red' as const, anchor: { x: 5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: -0.2, theta: 0.55, len: 45 }, mult: 1, maxLine: 120 };
-    const gap = segmentDistance(a.anchor, kitePosition(a.anchor, a.kite), b.anchor, kitePosition(b.anchor, b.kite)).dist;
-    expect(gap).toBeGreaterThan(CONTACT_DIST);
+  const setup = async (bPhi: number, bTheta: number, bLen: number) => {
+    const sim = await import('../shared/sim.ts');
+    const a = { id: 'a', team: 'blue' as const, anchor: { x: -5, y: 1.3, z: 0 }, kite: { ...sim.newKite(() => 0.5), phi: 0.35, theta: 0.7, len: 34 }, mult: 1, maxLine: 120 };
+    const b = { id: 'b', team: 'red' as const, anchor: { x: 5, y: 1.3, z: 0 }, kite: { ...sim.newKite(() => 0.5), phi: bPhi, theta: bTheta, len: bLen }, mult: 1, maxLine: 120 };
+    const ka = sim.kitePosition(a.anchor, a.kite);
+    const kb = sim.kitePosition(b.anchor, b.kite);
+    const pa = sim.stringPath(sim.handPoint(a.anchor), ka, sim.stringSag(a.kite));
+    const pb = sim.stringPath(sim.handPoint(b.anchor), kb, sim.stringSag(b.kite));
+    const views = [sim.screenPathDistance(sim.eyeOf(a.anchor, ka), ka, pa, pb), sim.screenPathDistance(sim.eyeOf(b.anchor, kb), kb, pa, pb)];
+    const gap = sim.pathDistance(pa, pb).dist;
     const pairs: [string, string][] = [];
-    resolveContacts([a, b], 0.05, () => 0.5, pairs);
-    expect(pairs).toHaveLength(1);
+    sim.resolveContacts([a, b], 0.05, () => 0.5, pairs);
+    return { views, gap, touching: pairs.length === 1, sim };
+  };
+
+  it('touches when both players see the strings cross, even if 3D apart', async () => {
+    let found = false;
+    for (let phi = -0.6; phi < 0.2 && !found; phi += 0.01) {
+      for (let len = 30; len < 60 && !found; len += 1) {
+        const r = await setup(phi, 0.55, len);
+        if (r.gap > r.sim.CONTACT_DIST && r.views.every((v) => v <= r.sim.VIEW_CONTACT)) {
+          expect(r.touching).toBe(true);
+          found = true;
+        }
+      }
+    }
+    expect(found).toBe(true);
   });
 
-  it('ignores strings that do not cross on screen', async () => {
-    const { resolveContacts, newKite } = await import('../shared/sim.ts');
-    const a = { id: 'a', team: 'blue' as const, anchor: { x: -5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: -0.4, theta: 0.7, len: 30 }, mult: 1, maxLine: 120 };
-    const b = { id: 'b', team: 'red' as const, anchor: { x: 5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: 0.4, theta: 0.7, len: 30 }, mult: 1, maxLine: 120 };
-    const pairs: [string, string][] = [];
-    resolveContacts([a, b], 0.05, () => 0.5, pairs);
-    expect(pairs).toHaveLength(0);
+  it('does not touch when one player sees a clear gap', async () => {
+    let checked = 0;
+    for (let phi = -0.8; phi < 0.6; phi += 0.02) {
+      for (let theta = 0.2; theta < 1.2; theta += 0.05) {
+        const r = await setup(phi, theta, 40);
+        if (r.gap > r.sim.CONTACT_DIST && Math.max(...r.views) > r.sim.VIEW_CONTACT) {
+          expect(r.touching).toBe(false);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
   });
 });
+

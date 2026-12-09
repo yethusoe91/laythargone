@@ -34,6 +34,7 @@ export interface SimPlayer {
   kite: KiteState;
   mult: number;
   maxLine: number;
+  bot?: boolean;
 }
 
 export interface CutEvent {
@@ -45,10 +46,15 @@ export interface CutEvent {
 export const MIN_LINE = 12;
 export const START_LINE = 34;
 export const CONTACT_DIST = 1.0;
-export const HOOK_RELEASE_DIST = 3;
-export const VIEW_CONTACT = 0.05;
-export const VIEW_RELEASE = 0.1;
-const VIEW_BACK = 8;
+export const HOOK_RELEASE_DIST = 2;
+export const VIEW_CONTACT = 0.012;
+export const VIEW_RELEASE = 0.03;
+export const CAM_BACK = 4.6;
+export const STRING_SEGMENTS = 8;
+const SAG_PULL = 0.012;
+const SAG_IDLE = 0.045;
+const SAG_LETOUT = 0.08;
+export const CAM_UP = 1.25;
 export const RESPAWN_SECONDS = 4;
 
 const TURN_RATE = 2.6;
@@ -216,7 +222,6 @@ export function resolveContacts(
   hooked: [string, string][] = [],
 ): CutEvent[] {
   const wasHooked = new Set(hooked.map(([x, y]) => (x < y ? `${x}|${y}` : `${y}|${x}`)));
-  const view = viewPoint(players);
   const touching = new Set<string>();
   const contactPoint = new Map<string, Vec3>();
   const alive = players.filter((p) => p.kite.alive);
@@ -227,11 +232,13 @@ export function resolveContacts(
       if (a.team === b.team) continue;
       const ka = kitePosition(a.anchor, a.kite);
       const kb = kitePosition(b.anchor, b.kite);
-      const hit = segmentDistance(a.anchor, ka, b.anchor, kb);
-      const seen = segmentDistance(project(a.anchor, view), project(ka, view), project(b.anchor, view), project(kb, view));
+      const pa = stringPath(handPoint(a.anchor), ka, stringSag(a.kite));
+      const pb = stringPath(handPoint(b.anchor), kb, stringSag(b.kite));
+      const hit = pathDistance(pa, pb);
       const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
       const held = wasHooked.has(key);
-      if (hit.dist > (held ? HOOK_RELEASE_DIST : CONTACT_DIST) && seen.dist > (held ? VIEW_RELEASE : VIEW_CONTACT)) continue;
+      const near = hit.dist <= (held ? HOOK_RELEASE_DIST : CONTACT_DIST);
+      if (!near && !crossesOnScreen(a, ka, b, kb, pa, pb, held ? VIEW_RELEASE : VIEW_CONTACT)) continue;
       const atkA = attackPower(a.kite) * (0.85 + 0.3 * rng());
       const atkB = attackPower(b.kite) * (0.85 + 0.3 * rng());
       a.kite.wear += (dt * WEAR_RATE * atkB) / a.mult;
@@ -262,22 +269,76 @@ export function resolveContacts(
   return events;
 }
 
-export function viewPoint(players: { anchor: Vec3 }[]): Vec3 {
-  if (!players.length) return { x: 0, y: 1.3, z: VIEW_BACK };
-  let x = 0;
-  let y = 0;
-  let z = -Infinity;
-  for (const p of players) {
-    x += p.anchor.x;
-    y += p.anchor.y;
-    z = Math.max(z, p.anchor.z);
+export function eyeOf(anchor: Vec3, kite: Vec3): Vec3 {
+  let fx = kite.x - anchor.x;
+  let fz = kite.z - anchor.z;
+  const n = Math.hypot(fx, fz);
+  if (n < 1) {
+    fx = 0;
+    fz = -1;
+  } else {
+    fx /= n;
+    fz /= n;
   }
-  return { x: x / players.length, y: y / players.length, z: z + VIEW_BACK };
+  return { x: anchor.x - fx * CAM_BACK, y: anchor.y + CAM_UP, z: anchor.z - fz * CAM_BACK };
 }
 
-export function project(p: Vec3, view: Vec3): Vec3 {
-  const depth = Math.max(0.5, view.z - p.z);
-  return { x: (p.x - view.x) / depth, y: (p.y - view.y) / depth, z: 0 };
+export function handPoint(anchor: Vec3): Vec3 {
+  return { x: anchor.x, y: anchor.y + 0.25, z: anchor.z - 0.35 };
+}
+
+export function stringSag(k: Pick<KiteState, 'pulling' | 'lettingOut'>): number {
+  if (k.pulling) return SAG_PULL;
+  return k.lettingOut ? SAG_LETOUT : SAG_IDLE;
+}
+
+export function stringPath(from: Vec3, to: Vec3, sag: number, segments = STRING_SEGMENTS): Vec3[] {
+  const len = length(sub(to, from));
+  const out: Vec3[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const f = i / segments;
+    out.push({ x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f - Math.sin(f * Math.PI) * len * sag, z: from.z + (to.z - from.z) * f });
+  }
+  return out;
+}
+
+export function pathDistance(a: Vec3[], b: Vec3[]): { dist: number; point: Vec3 } {
+  let best = { dist: Infinity, point: a[0] };
+  for (let i = 0; i + 1 < a.length; i++) {
+    for (let j = 0; j + 1 < b.length; j++) {
+      const d = segmentDistance(a[i], a[i + 1], b[j], b[j + 1]);
+      if (d.dist < best.dist) best = d;
+    }
+  }
+  return best;
+}
+
+export function screenDistance(eye: Vec3, look: Vec3, p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3): number {
+  return screenPathDistance(eye, look, [p1, q1], [p2, q2]);
+}
+
+export function screenPathDistance(eye: Vec3, look: Vec3, a: Vec3[], b: Vec3[]): number {
+  const f = sub(look, eye);
+  const fl = length(f) || 1;
+  const fwd = scale(f, 1 / fl);
+  const rl = Math.hypot(fwd.z, fwd.x) || 1;
+  const right = { x: -fwd.z / rl, y: 0, z: fwd.x / rl };
+  const up = { x: right.y * fwd.z - right.z * fwd.y, y: right.z * fwd.x - right.x * fwd.z, z: right.x * fwd.y - right.y * fwd.x };
+  const proj = (p: Vec3): Vec3 => {
+    const v = sub(p, eye);
+    const depth = Math.max(0.5, dot(v, fwd));
+    return { x: dot(v, right) / depth, y: dot(v, up) / depth, z: 0 };
+  };
+  return pathDistance(a.map(proj), b.map(proj)).dist;
+}
+
+function crossesOnScreen(a: SimPlayer, ka: Vec3, b: SimPlayer, kb: Vec3, pa: Vec3[], pb: Vec3[], tolerance: number): boolean {
+  const viewers = [a, b].filter((p) => !p.bot);
+  const from = viewers.length ? viewers : [a, b];
+  return from.every((p) => {
+    const k = p === a ? ka : kb;
+    return screenPathDistance(eyeOf(p.anchor, k), k, pa, pb) <= tolerance;
+  });
 }
 
 export function cutKite(k: KiteState, now: number): void {
