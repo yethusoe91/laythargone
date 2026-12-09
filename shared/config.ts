@@ -172,3 +172,4 @@ export function sanitizeKite(k: Partial<KiteConfig> | undefined): KiteConfig {
 export const TEAM_SIZES = [2, 3, 4, 5];
 export const TARGET_CUTS = [5, 8, 12];
 export const DURATIONS = [120, 180, 300];
+export const DEFAULT_ROOM = { teamSize: TEAM_SIZES[0], targetCuts: TARGET_CUTS[0], duration: DURATIONS[0] };

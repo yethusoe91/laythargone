@@ -82,7 +82,7 @@ describe('Room', () => {
 
   it('sanitizes names and settings', () => {
     expect(sanitizeName('<b>very long name indeed yes</b>')).toBe('bvery long name');
-    expect(sanitizeSettings({ teamSize: 99 as never, location: 'nowhere' })).toMatchObject({ teamSize: 3, location: 'pyithu' });
+    expect(sanitizeSettings({ teamSize: 99 as never, location: 'nowhere' })).toMatchObject({ teamSize: 2, targetCuts: 5, duration: 120, location: 'pyithu' });
   });
 });
 

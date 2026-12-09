@@ -11,6 +11,7 @@ import {
   stringStats,
   type KiteConfig,
   type Team,
+  DEFAULT_ROOM,
 } from '../shared/config.ts';
 import type { CutMsg, PlayerInfo, RoomInfo, RoomSettings, ServerMsg, Snapshot } from '../shared/protocol.ts';
 import {
@@ -61,9 +62,9 @@ export function sanitizeSettings(s: Partial<RoomSettings> | undefined): RoomSett
   if (s?.practice) return { location: findLocation(String(s.location ?? '')).id, teamSize: 1, targetCuts: 5, duration: 300, practice: true };
   return {
     location: findLocation(String(s?.location ?? '')).id,
-    teamSize: pick(TEAM_SIZES, s?.teamSize, 3),
-    targetCuts: pick(TARGET_CUTS, s?.targetCuts, 8),
-    duration: pick(DURATIONS, s?.duration, 180),
+    teamSize: pick(TEAM_SIZES, s?.teamSize, DEFAULT_ROOM.teamSize),
+    targetCuts: pick(TARGET_CUTS, s?.targetCuts, DEFAULT_ROOM.targetCuts),
+    duration: pick(DURATIONS, s?.duration, DEFAULT_ROOM.duration),
   };
 }
 
