@@ -141,11 +141,15 @@ describe('voice', () => {
 
 describe('string hooking', () => {
   it('keeps crossed strings hooked until they pull far apart', async () => {
-    const { resolveContacts, newKite, kitePosition, segmentDistance, HOOK_RELEASE_DIST, CONTACT_DIST } = await import('../shared/sim.ts');
+    const { resolveContacts, newKite, kitePosition, segmentDistance, project, viewPoint, HOOK_RELEASE_DIST, CONTACT_DIST, VIEW_CONTACT, VIEW_RELEASE } = await import('../shared/sim.ts');
     const mk = (id: string, team: 'blue' | 'red', x: number, phi: number) => ({ id, team, anchor: { x, y: 1, z: 0 }, kite: { ...newKite(() => 0.5), phi }, mult: 1, maxLine: 120 });
     const a = mk('a', 'blue', -4, 0.2);
     const b = mk('b', 'red', 4, -0.2);
     const dist = () => segmentDistance(a.anchor, kitePosition(a.anchor, a.kite), b.anchor, kitePosition(b.anchor, b.kite)).dist;
+    const seen = () => {
+      const v = viewPoint([a, b]);
+      return segmentDistance(project(a.anchor, v), project(kitePosition(a.anchor, a.kite), v), project(b.anchor, v), project(kitePosition(b.anchor, b.kite), v)).dist;
+    };
     const run = (prev: [string, string][] = []) => {
       const out: [string, string][] = [];
       resolveContacts([a, b], 0.05, () => 0.5, out, prev);
@@ -153,17 +157,19 @@ describe('string hooking', () => {
     };
     const crossed = run();
     expect(crossed).toHaveLength(1);
-    const findPhi = (lo: number, hi: number) => {
+    const findPhi = (lo: number, hi: number, seenLo: number, seenHi: number) => {
       for (let phi = 0.2; phi > -1; phi -= 0.002) {
         a.kite.phi = phi;
-        if (dist() > lo && dist() < hi) return;
+        const near = dist() > lo && dist() < hi;
+        const onScreen = seen() > seenLo && seen() < seenHi;
+        if ((near && seen() > seenLo) || (onScreen && dist() > lo)) return;
       }
       throw new Error('no phi found');
     };
-    findPhi(CONTACT_DIST + 0.5, HOOK_RELEASE_DIST - 0.5);
+    findPhi(CONTACT_DIST + 0.2, HOOK_RELEASE_DIST - 0.2, VIEW_CONTACT + 0.005, VIEW_RELEASE - 0.005);
     expect(run()).toHaveLength(0);
     expect(run(crossed)).toHaveLength(1);
-    findPhi(HOOK_RELEASE_DIST + 0.5, HOOK_RELEASE_DIST + 3);
+    findPhi(HOOK_RELEASE_DIST + 0.5, 99, VIEW_RELEASE + 0.01, 9);
     expect(run(crossed)).toHaveLength(0);
   });
 });
@@ -181,5 +187,27 @@ describe('client-reported kite state', () => {
     expect(Math.abs(k.phi - before)).toBeLessThan(0.2);
     expect(k.len).toBeLessThan(near.len + 3);
     expect(acceptReported(k, { ...near, phi: Number.NaN }, 0.05, 120)).toBe(false);
+  });
+});
+
+describe('on-screen crossing', () => {
+  it('counts strings that cross on screen even when 3D apart', async () => {
+    const { resolveContacts, newKite, kitePosition, segmentDistance, CONTACT_DIST } = await import('../shared/sim.ts');
+    const a = { id: 'a', team: 'blue' as const, anchor: { x: -5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: 0.45, theta: 0.7, len: 30 }, mult: 1, maxLine: 120 };
+    const b = { id: 'b', team: 'red' as const, anchor: { x: 5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: -0.2, theta: 0.55, len: 45 }, mult: 1, maxLine: 120 };
+    const gap = segmentDistance(a.anchor, kitePosition(a.anchor, a.kite), b.anchor, kitePosition(b.anchor, b.kite)).dist;
+    expect(gap).toBeGreaterThan(CONTACT_DIST);
+    const pairs: [string, string][] = [];
+    resolveContacts([a, b], 0.05, () => 0.5, pairs);
+    expect(pairs).toHaveLength(1);
+  });
+
+  it('ignores strings that do not cross on screen', async () => {
+    const { resolveContacts, newKite } = await import('../shared/sim.ts');
+    const a = { id: 'a', team: 'blue' as const, anchor: { x: -5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: -0.4, theta: 0.7, len: 30 }, mult: 1, maxLine: 120 };
+    const b = { id: 'b', team: 'red' as const, anchor: { x: 5, y: 1.3, z: 0 }, kite: { ...newKite(() => 0.5), phi: 0.4, theta: 0.7, len: 30 }, mult: 1, maxLine: 120 };
+    const pairs: [string, string][] = [];
+    resolveContacts([a, b], 0.05, () => 0.5, pairs);
+    expect(pairs).toHaveLength(0);
   });
 });

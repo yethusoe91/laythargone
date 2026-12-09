@@ -46,6 +46,9 @@ export const MIN_LINE = 12;
 export const START_LINE = 34;
 export const CONTACT_DIST = 1.0;
 export const HOOK_RELEASE_DIST = 3;
+export const VIEW_CONTACT = 0.05;
+export const VIEW_RELEASE = 0.1;
+const VIEW_BACK = 8;
 export const RESPAWN_SECONDS = 4;
 
 const TURN_RATE = 2.6;
@@ -213,6 +216,7 @@ export function resolveContacts(
   hooked: [string, string][] = [],
 ): CutEvent[] {
   const wasHooked = new Set(hooked.map(([x, y]) => (x < y ? `${x}|${y}` : `${y}|${x}`)));
+  const view = viewPoint(players);
   const touching = new Set<string>();
   const contactPoint = new Map<string, Vec3>();
   const alive = players.filter((p) => p.kite.alive);
@@ -221,9 +225,13 @@ export function resolveContacts(
       const a = alive[i];
       const b = alive[j];
       if (a.team === b.team) continue;
-      const hit = segmentDistance(a.anchor, kitePosition(a.anchor, a.kite), b.anchor, kitePosition(b.anchor, b.kite));
+      const ka = kitePosition(a.anchor, a.kite);
+      const kb = kitePosition(b.anchor, b.kite);
+      const hit = segmentDistance(a.anchor, ka, b.anchor, kb);
+      const seen = segmentDistance(project(a.anchor, view), project(ka, view), project(b.anchor, view), project(kb, view));
       const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
-      if (hit.dist > (wasHooked.has(key) ? HOOK_RELEASE_DIST : CONTACT_DIST)) continue;
+      const held = wasHooked.has(key);
+      if (hit.dist > (held ? HOOK_RELEASE_DIST : CONTACT_DIST) && seen.dist > (held ? VIEW_RELEASE : VIEW_CONTACT)) continue;
       const atkA = attackPower(a.kite) * (0.85 + 0.3 * rng());
       const atkB = attackPower(b.kite) * (0.85 + 0.3 * rng());
       a.kite.wear += (dt * WEAR_RATE * atkB) / a.mult;
@@ -252,6 +260,24 @@ export function resolveContacts(
     events.push({ winner, loser: p.id, at: contactPoint.get(p.id) ?? kitePosition(p.anchor, p.kite) });
   }
   return events;
+}
+
+export function viewPoint(players: { anchor: Vec3 }[]): Vec3 {
+  if (!players.length) return { x: 0, y: 1.3, z: VIEW_BACK };
+  let x = 0;
+  let y = 0;
+  let z = -Infinity;
+  for (const p of players) {
+    x += p.anchor.x;
+    y += p.anchor.y;
+    z = Math.max(z, p.anchor.z);
+  }
+  return { x: x / players.length, y: y / players.length, z: z + VIEW_BACK };
+}
+
+export function project(p: Vec3, view: Vec3): Vec3 {
+  const depth = Math.max(0.5, view.z - p.z);
+  return { x: (p.x - view.x) / depth, y: (p.y - view.y) / depth, z: 0 };
 }
 
 export function cutKite(k: KiteState, now: number): void {
