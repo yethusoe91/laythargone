@@ -371,8 +371,26 @@ function renderEnd() {
     ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`, true);
 }
 
+function canSwitchNow(room: RoomInfo): boolean {
+  const me = room.players.find((p) => p.id === state.me);
+  if (!me || room.settings.practice || room.settings.solo) return false;
+  const other: Team = me.team === 'blue' ? 'red' : 'blue';
+  if (room.players.filter((p) => !p.bot && p.team === other).length >= room.settings.teamSize) return false;
+  return room.settings.bots || room.players.some((p) => !p.bot && p.team === me.team && p.id !== me.id);
+}
+
+function switchRow(): string {
+  const room = state.room;
+  if (!room || room.phase !== 'playing' || room.settings.practice || room.settings.solo) return '';
+  const me = room.players.find((p) => p.id === state.me);
+  if (!me) return '';
+  const other: Team = me.team === 'blue' ? 'red' : 'blue';
+  const ok = canSwitchNow(room);
+  return `<label>${t('team')}</label><div class="switch-row"><button data-act="switch"${ok ? '' : ' disabled'}>⇄ ${t('switchTo', { team: t(other) })}</button>${ok ? '' : `<small class="note">${t('switchBlocked')}</small>`}</div>`;
+}
+
 function renderMenu() {
-  return `<div class="panel menu">${langToggle()}<h2>${t('menu')}</h2>
+  return `<div class="panel menu">${langToggle()}<h2>${t('menu')}</h2>${switchRow()}
     <div class="help-list"><b>${t('controls')}</b><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></div>
     <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button><button class="primary" data-act="resume">${t('resume')}</button></div></div>`;
@@ -520,6 +538,10 @@ function act(action: string) {
     }
     case 'switch':
       net.send({ t: 'switch' });
+      if (state.menuOpen) {
+        state.menuOpen = false;
+        render();
+      }
       break;
     case 'start':
       net.send({ t: 'start' });

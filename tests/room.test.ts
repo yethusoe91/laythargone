@@ -240,3 +240,69 @@ describe('snapshot size', () => {
     expect(boards).toBeLessThan(10);
   });
 });
+
+describe('switching team during a match', () => {
+  const team = (room: Room, id: string) => room.players.get(id)!.team;
+  const count = (room: Room, t: 'blue' | 'red') => [...room.players.values()].filter((p) => p.team === t).length;
+
+  it('swaps a bot to keep both teams full', () => {
+    const room = new Room('SW1', sanitizeSettings({ teamSize: 2, bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.start('h1');
+    const life = room.players.get('h1')!.life;
+    room.switchTeam('h1');
+    expect(team(room, 'h1')).toBe('red');
+    expect(count(room, 'blue')).toBe(2);
+    expect(count(room, 'red')).toBe(2);
+    expect(room.players.get('h1')!.life).toBe(life + 1);
+  });
+
+  it('keeps cuts and points after switching', () => {
+    const room = new Room('SW2', sanitizeSettings({ teamSize: 2, bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.start('h1');
+    Object.assign(room.players.get('h1')!, { cuts: 3, points: 300 });
+    room.switchTeam('h1');
+    expect(room.players.get('h1')).toMatchObject({ cuts: 3, points: 300 });
+  });
+
+  it('refuses when it would leave your team with no humans and no bots', () => {
+    const room = new Room('SW3', sanitizeSettings({ teamSize: 2 }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.addHuman('h2', 'Su', DEFAULT_KITE, 'red');
+    room.start('h1');
+    room.switchTeam('h1');
+    expect(team(room, 'h1')).toBe('blue');
+    room.addHuman('h3', 'Aung', DEFAULT_KITE, 'blue');
+    room.switchTeam('h1');
+    expect(team(room, 'h1')).toBe('red');
+    expect(room.phase).toBe('playing');
+  });
+
+  it('refuses when the other team is full of humans', () => {
+    const room = new Room('SW4', sanitizeSettings({ teamSize: 1, bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.addHuman('h2', 'Su', DEFAULT_KITE, 'red');
+    room.start('h1');
+    room.switchTeam('h1');
+    expect(team(room, 'h1')).toBe('blue');
+  });
+
+  it('is not offered in bot matches or practice', () => {
+    const solo = new Room('SW5', sanitizeSettings({ teamSize: 2, solo: 'easy' }), () => {});
+    solo.addHuman('h1', 'Mya', DEFAULT_KITE);
+    expect(solo.canSwitch('h1')).toBe(false);
+  });
+
+  it('lets a leaver rejoin mid-match on the other team', () => {
+    const room = new Room('SW6', sanitizeSettings({ teamSize: 2, bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.addHuman('h2', 'Su', DEFAULT_KITE, 'blue');
+    room.start('h1');
+    room.removeHuman('h2');
+    room.addHuman('h2b', 'Su', DEFAULT_KITE, 'red');
+    expect(team(room, 'h2b')).toBe('red');
+    expect(count(room, 'blue')).toBe(2);
+    expect(count(room, 'red')).toBe(2);
+  });
+});

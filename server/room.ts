@@ -167,12 +167,30 @@ export class Room {
     this.dirty = true;
   }
 
-  switchTeam(id: string): void {
+  canSwitch(id: string): boolean {
     const p = this.players.get(id);
-    if (!p || this.phase !== 'lobby') return;
+    if (!p || p.bot || this.settings.practice || this.settings.solo || this.phase === 'ended') return false;
     const other: Team = p.team === 'blue' ? 'red' : 'blue';
-    if (this.humans.filter((h) => h.team === other).length >= this.settings.teamSize) return;
-    p.team = other;
+    if (this.humans.filter((h) => h.team === other).length >= this.settings.teamSize) return false;
+    if (this.phase === 'playing' && !this.settings.bots && !this.humans.some((h) => h.team === p.team && h.id !== id)) return false;
+    return true;
+  }
+
+  switchTeam(id: string): void {
+    if (!this.canSwitch(id)) return;
+    const p = this.players.get(id)!;
+    const from = p.team;
+    const to: Team = from === 'blue' ? 'red' : 'blue';
+    p.team = to;
+    if (this.phase === 'playing') {
+      if ([...this.players.values()].filter((x) => x.team === to).length > this.settings.teamSize) this.removeOneBot(to);
+      if (this.settings.bots && [...this.players.values()].filter((x) => x.team === from).length < this.settings.teamSize) this.addBot(from);
+      p.kite = newKite(this.rng);
+      p.life++;
+      p.reportedAt = -1;
+      p.streak = 0;
+      this.touch = this.touch.filter(([a, b]) => a !== id && b !== id);
+    }
     this.layout();
   }
 

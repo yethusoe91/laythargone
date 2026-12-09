@@ -32,6 +32,8 @@ const dict = {
   copy: ['Copy link', 'လင့်ကူးမည်'],
   copied: ['Copied!', 'ကူးပြီး!'],
   switchTeam: ['Switch team', 'အသင်းပြောင်းမည်'],
+  switchTo: ['Switch to {team}', '{team} ဘက် ပြောင်းမည်'],
+  switchBlocked: ['That team is full, or your team would be left empty.', 'ဟိုအသင်း ပြည့်နေသည် (သို့) ကိုယ့်အသင်းမှာ လူမကျန်တော့ပါ။'],
   start: ['Start match', 'ပွဲစမည်'],
   waitHost: ['Waiting for the host to start…', 'အိမ်ရှင် စတင်ရန် စောင့်နေသည်…'],
   botsFill: ['Empty spots are filled by bots.', 'လွတ်နေတဲ့နေရာတွေကို bot တွေ ဖြည့်ပေးမယ်။'],

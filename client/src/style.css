@@ -1342,6 +1342,13 @@ input[type='range'] {
   color: #9ff0bf;
   background: #1f5a3a !important;
 }
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
 .voice-side {
   display: flex;
   flex-direction: column;
