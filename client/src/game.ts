@@ -5,7 +5,7 @@ import type { CutMsg, KiteSnap, PlayerInfo, RoomInfo, Snapshot } from '../../sha
 import { clamp, kitePosition, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
-import { chime, setScrape, unlockSfx } from './sfx.ts';
+import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
 import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
 import { animateScenery, buildScenery } from './scenery.ts';
 
@@ -519,6 +519,7 @@ export class Game {
     this.hud.feed(winner.info.name, loser.info.name, winner.info.team);
     const myTeam = this.visuals.get(this.me)?.info.team;
     if (msg.winner === this.me || msg.loser === this.me) chime(msg.winner === this.me);
+    else snap();
     if (msg.winner === this.me && this.coachStep >= 3 && this.coachStep < 5) {
       this.coachStep = 5;
       this.coachDoneAt = performance.now();

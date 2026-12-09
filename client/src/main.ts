@@ -18,6 +18,7 @@ import {
   type Team,
 } from '../../shared/config.ts';
 import type { RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
+import * as sfx from './sfx.ts';
 import { Game } from './game.ts';
 import { getLang, setLang, t, type Key } from './i18n.ts';
 import { drawKitePreview } from './kiteArt.ts';
@@ -551,7 +552,7 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => voice.setTalking(false));
 setInterval(() => voice.updateGains(state.step === 'game'), 100);
-if (params.has('debug')) Object.assign(window, { game, voice });
+if (params.has('debug')) Object.assign(window, { game, voice, sfx });
 
 
 if (state.joinCode) {
