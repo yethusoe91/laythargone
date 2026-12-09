@@ -106,6 +106,7 @@ const dict = {
   voiceOff: ['Leave voice', 'အသံမှ ထွက်မည်'],
   touching: ['Strings touching!', 'ကြိုးချင်း ထိနေပြီ!'],
   touchingSub: ['Keep pulling to cut!', 'ဆက်ဆွဲ၊ ဖြတ်လိုက်!'],
+  safeLine: ['Short line = safe. Let out to fight', 'ကြိုးတို = လုံခြုံ။ လွှတ်ပြီး တိုက်ပါ'],
   practice: ['Practice', 'လေ့ကျင့်ရန်'],
   practiceNote: ['Learn step by step with a target kite that stays still.', 'မလှုပ်တဲ့ ပစ်မှတ်စွန်နဲ့ တစ်ဆင့်ချင်း သင်ယူပါ။'],
   practiceGo: ['Start practice', 'လေ့ကျင့်မည်'],

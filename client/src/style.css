@@ -2341,3 +2341,25 @@ details.help-list summary {
     color: var(--muted);
   }
 }
+
+.hud-safe {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(31, 90, 58, 0.88);
+  border: 1px solid #3fdc7a;
+  color: #d9ffe8;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.hud-safe.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

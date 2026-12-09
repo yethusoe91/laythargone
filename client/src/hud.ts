@@ -57,6 +57,7 @@ export class Hud {
         <button class="hud-btn pull" data-ref="pull"><b class="my">ဆွဲ</b><small>${t('pull')}</small></button>
         <button class="hud-btn letout" data-ref="letout"><b class="my">လွှတ်</b><small>${t('letOut')}</small></button>
       </div>
+      <div class="hud-safe" data-ref="safe">🛡 ${t('safeLine')}</div>
       <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span>${t('touchingSub')}</span></div>
       <div class="hud-pointer" data-ref="pointer"><i class="arrow">➤</i><span data-ref="pointerLabel"></span></div>
       <div class="hud-coach" data-ref="coach" hidden><small data-ref="coachStep"></small><div data-ref="coachText"></div></div>
@@ -149,6 +150,10 @@ export class Hud {
     this.feedItems.unshift(item);
     while (this.feedItems.length > 4) this.feedItems.pop()!.remove();
     setTimeout(() => item.classList.add('fade'), 4000);
+  }
+
+  setSafe(on: boolean): void {
+    this.refs.safe?.classList.toggle('show', on);
   }
 
   setTouching(on: boolean): void {

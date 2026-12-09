@@ -332,3 +332,17 @@ describe('changing kite between matches', () => {
     expect(room.players.get('h1')!.kiteConfig).toMatchObject({ shape: DEFAULT_KITE.shape, primary: DEFAULT_KITE.primary });
   });
 });
+
+describe('launch at match start', () => {
+  it('starts players short and keeps the practice target at full line', async () => {
+    const { LAUNCH_LINE, START_LINE } = await import('../shared/sim.ts');
+    const match = new Room('LCH1', sanitizeSettings({ teamSize: 2, bots: true }), () => {});
+    match.addHuman('h1', 'Mya', DEFAULT_KITE);
+    match.start('h1');
+    expect([...match.players.values()].every((p) => p.kite.len === LAUNCH_LINE)).toBe(true);
+    const practice = new Room('LCH2', sanitizeSettings({ practice: true }), () => {});
+    practice.addHuman('h1', 'Mya', DEFAULT_KITE);
+    const target = [...practice.players.values()].find((p) => p.bot)!;
+    expect(target.kite.len).toBe(START_LINE);
+  });
+});

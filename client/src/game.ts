@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
 import { weatherKind } from '../../shared/weather.ts';
-import { CAM_BACK, CAM_UP, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
+import { CAM_BACK, CAM_UP, SAFE_LINE, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
@@ -897,6 +897,7 @@ export class Game {
       if (this.lastSnap && this.lastSnap !== this.hudSnap) {
         this.hudSnap = this.lastSnap;
         this.hud.update(this.lastSnap, meV.pos.y - (this.loc?.standHeight ?? 0), st?.len ?? 0, meV.info.maxLine, this.lastSnap.wind * 18);
+        this.hud.setSafe(!!st?.alive && st.len < SAFE_LINE && !this.room?.settings.practice);
       }
     } else {
       this.updateMenuCamera(time);

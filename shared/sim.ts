@@ -45,6 +45,8 @@ export interface CutEvent {
 
 export const MIN_LINE = 12;
 export const START_LINE = 34;
+export const LAUNCH_LINE = MIN_LINE;
+export const SAFE_LINE = 20;
 export const CONTACT_DIST = 1.0;
 export const HOOK_RELEASE_DIST = 2;
 export const VIEW_CONTACT = 0.012;
@@ -105,11 +107,11 @@ export function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
-export function newKite(rng: () => number = Math.random): KiteState {
+export function newKite(rng: () => number = Math.random, len = LAUNCH_LINE): KiteState {
   return {
-    phi: (rng() - 0.5) * 0.5,
-    theta: 0.55 + rng() * 0.2,
-    len: START_LINE,
+    phi: (rng() - 0.5) * 0.3,
+    theta: 0.7 + rng() * 0.15,
+    len,
     heading: 0,
     spinDir: rng() < 0.5 ? -1 : 1,
     alive: true,
@@ -230,6 +232,7 @@ export function resolveContacts(
       const a = alive[i];
       const b = alive[j];
       if (a.team === b.team) continue;
+      if (a.kite.len < SAFE_LINE || b.kite.len < SAFE_LINE) continue;
       const ka = kitePosition(a.anchor, a.kite);
       const kb = kitePosition(b.anchor, b.kite);
       const pa = stringPath(handPoint(a.anchor), ka, stringSag(a.kite));
@@ -349,8 +352,8 @@ export function cutKite(k: KiteState, now: number): void {
   k.lettingOut = false;
 }
 
-export function respawnKite(k: KiteState, rng: () => number = Math.random): void {
-  Object.assign(k, newKite(rng));
+export function respawnKite(k: KiteState, rng: () => number = Math.random, len = LAUNCH_LINE): void {
+  Object.assign(k, newKite(rng, len));
 }
 
 export function pointsForStreak(streak: number): number {

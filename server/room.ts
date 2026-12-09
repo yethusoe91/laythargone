@@ -22,6 +22,8 @@ import {
   botThink,
   cutKite,
   newKite,
+  START_LINE,
+  LAUNCH_LINE,
   pointsForStreak,
   resolveContacts,
   acceptReported,
@@ -193,7 +195,7 @@ export class Room {
     if (this.phase === 'playing') {
       if ([...this.players.values()].filter((x) => x.team === to).length > this.settings.teamSize) this.removeOneBot(to);
       if (this.settings.bots && [...this.players.values()].filter((x) => x.team === from).length < this.settings.teamSize) this.addBot(from);
-      p.kite = newKite(this.rng);
+      p.kite = newKite(this.rng, this.launchLen(p));
       p.life++;
       p.reportedAt = -1;
       p.streak = 0;
@@ -234,7 +236,7 @@ export class Room {
       while ([...this.players.values()].filter((p) => p.team === team).length < this.settings.teamSize) this.addBot(team);
     }
     for (const p of this.players.values()) {
-      p.kite = newKite(this.rng);
+      p.kite = newKite(this.rng, this.launchLen(p));
       p.life++;
       p.reportedAt = -1;
       p.cuts = 0;
@@ -266,7 +268,7 @@ export class Room {
     for (const p of all) {
       if (!p.kite.alive) {
         if (this.time >= p.kite.respawnAt) {
-          respawnKite(p.kite, this.rng);
+          respawnKite(p.kite, this.rng, this.launchLen(p));
           p.life++;
           p.reportedAt = -1;
         }
@@ -349,6 +351,10 @@ export class Room {
       touch: this.touch,
       ...(sendBoard ? { board } : {}),
     };
+  }
+
+  private launchLen(p: RoomPlayer): number {
+    return p.dummy ? START_LINE : LAUNCH_LINE;
   }
 
   slotOf(id: string): number | undefined {

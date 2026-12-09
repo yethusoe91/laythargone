@@ -141,8 +141,8 @@ describe('voice', () => {
 
 describe('string hooking', () => {
   it('keeps crossed strings hooked until they pull far apart', async () => {
-    const { resolveContacts, newKite, kitePosition, segmentDistance, screenDistance, eyeOf, HOOK_RELEASE_DIST, CONTACT_DIST, VIEW_CONTACT, VIEW_RELEASE } = await import('../shared/sim.ts');
-    const mk = (id: string, team: 'blue' | 'red', x: number, phi: number) => ({ id, team, anchor: { x, y: 1, z: 0 }, kite: { ...newKite(() => 0.5), phi }, mult: 1, maxLine: 120 });
+    const { resolveContacts, newKite, kitePosition, segmentDistance, screenDistance, eyeOf, HOOK_RELEASE_DIST, CONTACT_DIST, VIEW_CONTACT, VIEW_RELEASE, START_LINE } = await import('../shared/sim.ts');
+    const mk = (id: string, team: 'blue' | 'red', x: number, phi: number) => ({ id, team, anchor: { x, y: 1, z: 0 }, kite: { ...newKite(() => 0.5, START_LINE), phi }, mult: 1, maxLine: 120 });
     const a = mk('a', 'blue', -4, 0.2);
     const b = mk('b', 'red', 4, -0.2);
     const dist = () => segmentDistance(a.anchor, kitePosition(a.anchor, a.kite), b.anchor, kitePosition(b.anchor, b.kite)).dist;
@@ -177,8 +177,8 @@ describe('string hooking', () => {
 
 describe('client-reported kite state', () => {
   it('accepts a reachable position and clamps a teleport', async () => {
-    const { acceptReported, newKite } = await import('../shared/sim.ts');
-    const k = { ...newKite(() => 0.5) };
+    const { acceptReported, newKite, START_LINE } = await import('../shared/sim.ts');
+    const k = { ...newKite(() => 0.5, START_LINE) };
     const near = { phi: k.phi + 0.02, theta: k.theta + 0.01, len: k.len + 0.3, heading: 0.4, pulling: true, letOut: false };
     expect(acceptReported(k, near, 0.05, 120)).toBe(true);
     expect(k.phi).toBeCloseTo(near.phi);
@@ -236,3 +236,27 @@ describe('on-screen crossing', () => {
   });
 });
 
+
+describe('kite launch', () => {
+  it('launches on a short line that the flyer lets out', async () => {
+    const { newKite, stepKite, LAUNCH_LINE, SAFE_LINE } = await import('../shared/sim.ts');
+    const k = newKite(() => 0.5);
+    expect(k.len).toBe(LAUNCH_LINE);
+    for (let i = 0; i < 40; i++) stepKite(k, { steer: 0, pull: false, letOut: true }, 0.05, 1, 120);
+    expect(k.len).toBeGreaterThan(SAFE_LINE);
+  });
+
+  it('ignores contact while either line is still short', async () => {
+    const { resolveContacts, newKite, START_LINE, LAUNCH_LINE } = await import('../shared/sim.ts');
+    const mk = (id: string, team: 'blue' | 'red', x: number, phi: number, len: number) => ({ id, team, anchor: { x, y: 1, z: 0 }, kite: { ...newKite(() => 0.5, len), phi }, mult: 1, maxLine: 120 });
+    const long = () => [mk('a', 'blue', -4, 0.2, START_LINE), mk('b', 'red', 4, -0.2, START_LINE)];
+    const touch: [string, string][] = [];
+    resolveContacts(long(), 0.05, () => 0.5, touch);
+    expect(touch).toHaveLength(1);
+    const short = [mk('a', 'blue', -4, 0.2, START_LINE), mk('b', 'red', 4, -0.2, LAUNCH_LINE)];
+    const none: [string, string][] = [];
+    for (let i = 0; i < 200; i++) resolveContacts(short, 0.05, () => 0.5, none);
+    expect(none).toHaveLength(0);
+    expect(short.every((p) => p.kite.alive && p.kite.wear === 0)).toBe(true);
+  });
+});
