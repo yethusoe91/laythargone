@@ -79,7 +79,7 @@ input {
 /* ---------- screens ---------- */
 #screens {
   position: fixed;
-  inset: 0;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: none;
   align-items: center;
   justify-content: center;
@@ -541,7 +541,7 @@ input[type='range'] {
   --edge: 16px;
   --panel: rgba(43, 19, 14, 0.82);
   position: fixed;
-  inset: 0;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   pointer-events: none;
   z-index: 10;
   font-weight: 600;
@@ -1207,7 +1207,9 @@ input[type='range'] {
 }
 .voice-slot #voice {
   position: static;
-  margin-top: 12px;
+}
+.lobby-tools {
+  margin-top: 10px;
 }
 .voice-card {
   display: flex;
@@ -1362,7 +1364,7 @@ input[type='range'] {
     font-size: 13px;
   }
   .share span,
-  .panel > .note:not(:first-of-type) {
+  .panel > .note:not(:first-of-type):not(.lobby-rule) {
     display: none;
   }
   .teams {
@@ -1517,4 +1519,91 @@ input[type='range'] {
   .in-game .voice-hint b {
     display: none;
   }
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+  .kite-builder > *,
+  .play-grid > * {
+    min-width: 0;
+  }
+  .panel {
+    max-height: calc(100dvh - 20px);
+  }
+  .swatch {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (max-width: 480px) {
+  .shapes {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .row-between .row-gap {
+    gap: 6px;
+  }
+  .row-between button {
+    padding: 8px 12px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .panel.wide {
+    width: min(920px, 100%);
+  }
+  .kite-builder {
+    grid-template-columns: 150px 1fr;
+    gap: 14px;
+  }
+  .kite-preview {
+    position: sticky;
+    top: 0;
+    padding: 6px;
+  }
+  .kite-preview canvas {
+    max-width: 110px;
+  }
+  .kite-name {
+    font-size: 15px;
+  }
+  .play-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .shape-chip canvas {
+    width: 34px;
+    height: 34px;
+  }
+  .chip {
+    padding: 5px 11px;
+    font-size: 13px;
+  }
+  .hud-touch {
+    bottom: 96px;
+  }
+}
+
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+  .hud-gauge {
+    left: var(--edge);
+    right: auto;
+    transform: none;
+    bottom: calc(var(--edge) + 66px);
+    width: calc(100% - 2 * var(--edge) - 108px);
+  }
+  .hud-touch {
+    bottom: 170px;
+    max-width: calc(100% - 2 * var(--edge));
+  }
+  .hud-coach {
+    max-width: calc(100% - 2 * var(--edge));
+    top: 160px;
+  }
+}
+
+.lobby-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }

@@ -295,9 +295,8 @@ function renderLobby() {
     <p class="note">${t('roomPlace')}: <b>${esc(loc.name)}</b> · ${esc(loc.nameMy)} · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
     <div class="share"><span>${t('share')}</span><input readonly value="${esc(shareLink(room.code))}" id="share" /><button data-act="copy">${t('copy')}</button></div>
     <div class="teams">${col('blue')}${col('red')}</div>
-    ${isHost ? botsPicker(room.settings.bots) : ''}
-    <p class="note">${t(room.settings.bots ? 'botsFill' : 'botsOff')}${canStart(room) ? '' : ` <b>${t('needBothTeams')}</b>`}</p>
-    <div class="voice-slot"></div>
+    <p class="note lobby-rule">${t(room.settings.bots ? 'botsFill' : 'botsOff')}${canStart(room) ? '' : ` <b>${t('needBothTeams')}</b>`}</p>
+    <div class="lobby-tools">${isHost ? botsPicker(room.settings.bots) : ''}<div class="voice-slot"></div></div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button>
       <div class="row-gap"><button data-act="switch">⇄ ${t('switchTeam')}</button>
       ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
