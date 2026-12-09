@@ -351,10 +351,14 @@ export class Room {
     };
   }
 
+  slotOf(id: string): number | undefined {
+    return this.players.get(id)?.joinOrder;
+  }
+
   info(): RoomInfo {
     const players: PlayerInfo[] = [...this.players.values()]
       .sort((a, b) => a.joinOrder - b.joinOrder)
-      .map((p) => ({ id: p.id, name: p.name, team: p.team, kite: p.kiteConfig, bot: p.bot, anchor: p.anchor, maxLine: p.maxLine, away: p.away }));
+      .map((p) => ({ id: p.id, name: p.name, team: p.team, kite: p.kiteConfig, bot: p.bot, anchor: p.anchor, maxLine: p.maxLine, away: p.away, slot: p.joinOrder }));
     return { code: this.code, hostId: this.hostId, phase: this.phase, settings: this.settings, players, winner: this.winner };
   }
 

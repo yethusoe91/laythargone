@@ -1,3 +1,4 @@
+import { encodeSnapshot } from '../shared/snapcodec.ts';
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -94,6 +95,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
 
 const rooms = new Map<string, Room>();
 const sockets = new Map<string, WebSocket>();
+const binary = new WeakSet<WebSocket>();
 const playerRoom = new Map<string, Room>();
 const tokens = new Map<string, string>();
 const awayTimers = new Map<string, NodeJS.Timeout>();
@@ -104,12 +106,26 @@ function sendTo(ws: WebSocket | undefined, msg: ServerMsg) {
 }
 
 function broadcast(room: Room, msg: ServerMsg, except?: string, only?: Iterable<string>) {
+  if (msg.t === 'snap') {
+    let bin: Uint8Array | null = null;
+    let json: string | null = null;
+    const board = msg.board ? JSON.stringify({ t: 'board', board: msg.board }) : null;
+    return eachSocket(room, except, only, (ws) => {
+      if (!binary.has(ws)) return ws.send((json ??= JSON.stringify(msg)));
+      if (board) ws.send(board);
+      ws.send((bin ??= encodeSnapshot(msg, (id) => room.slotOf(id))));
+    });
+  }
   const data = JSON.stringify(msg);
+  eachSocket(room, except, only, (ws) => ws.send(data));
+}
+
+function eachSocket(room: Room, except: string | undefined, only: Iterable<string> | undefined, fn: (ws: WebSocket) => void) {
   const ids = only ? [...only] : room.humans.map((p) => p.id);
   for (const id of ids) {
     if (id === except) continue;
     const ws = sockets.get(id);
-    if (ws && ws.readyState === ws.OPEN) ws.send(data);
+    if (ws && ws.readyState === ws.OPEN) fn(ws);
   }
 }
 
@@ -164,7 +180,8 @@ function welcome(ws: WebSocket, id: string, room: Room) {
   sendTo(ws, { t: 'joined', you: id, code: room.code, token });
 }
 
-function onConnection(ws: WebSocket) {
+function onConnection(ws: WebSocket, req: IncomingMessage) {
+  if (new URL(req.url ?? '/', 'http://x').searchParams.get('bin') === '1') binary.add(ws);
   let id = randomUUID().slice(0, 8);
   sockets.set(id, ws);
   alive.set(ws, true);

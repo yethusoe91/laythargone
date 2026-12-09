@@ -33,6 +33,7 @@ export interface PlayerInfo {
   anchor: Vec3;
   maxLine: number;
   away: boolean;
+  slot: number;
 }
 
 export interface ScoreLine {
@@ -108,6 +109,7 @@ export type ServerMsg =
   | { t: 'joined'; you: string; code: string; token: string }
   | { t: 'resume-failed' }
   | { t: 'pong' }
+  | { t: 'board'; board: ScoreLine[] }
   | { t: 'ice'; servers: IceServer[] }
   | { t: 'room'; room: RoomInfo }
   | Snapshot
