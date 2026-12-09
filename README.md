@@ -6,6 +6,33 @@ Pick a place (Pyithu Yin Pyin, Botahtaung Kanar, Mandalay Moat, Bagan, Inle Lake
 enter your name, build your kite (shape, pattern, colours, string strength), then
 create a room and send the code to friends. Blue vs red, bots fill empty spots.
 
+![Match at Botahtaung Kanar](docs/screenshots/match.jpg)
+
+| Pick a place | Build your kite |
+| --- | --- |
+| ![Place picker](docs/screenshots/places.jpg) | ![Kite builder](docs/screenshots/kite-builder.jpg) |
+
+Six kite types modelled on real Myanmar kites: the fighter with its bamboo bow and
+black tail, the hexagon face kite with ribbon bunches, the diamond with tassels,
+butterfly, bird and delta.
+
+![Kite types](docs/screenshots/kite-types.jpg)
+
+| Practice mode with a coach | On a phone |
+| --- | --- |
+| ![Practice: strings touching](docs/screenshots/practice.jpg) | ![Phone landscape](docs/screenshots/phone.jpg) |
+
+## How to play
+
+- **ဆွဲ Pull** (Space / left mouse): the kite flies where its nose points.
+- **Let go**: the kite spins slowly and sinks.
+- **Turn** with A / D or the arrow buttons.
+- **လွှတ် Let out** (Shift / right mouse): give more line.
+- Cross your string over an enemy string. Crossed strings hook together;
+  keep pulling and the weaker string snaps. First team to the target cuts wins.
+- New? Choose **Practice** on the play screen: a still target kite and a
+  five-step coach.
+
 ## Run it
 
 ```bash
