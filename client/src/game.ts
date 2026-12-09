@@ -8,7 +8,7 @@ import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
 import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
-import { animateScenery, buildScenery } from './scenery.ts';
+import { animateScenery, buildScenery, disposeTree } from './scenery.ts';
 
 const INTERP_DELAY = 0.12;
 const STATE_SEND_MS = 50;
@@ -160,6 +160,7 @@ function longyiTexture(color: string): THREE.Texture {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 2);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
   longyiTextures.set(color, tex);
   return tex;
 }
@@ -325,7 +326,7 @@ export class Game {
     this.loc = loc;
     if (this.scenery) {
       this.world.remove(this.scenery);
-      this.scenery.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      disposeTree(this.scenery);
     }
     this.scenery = buildScenery(loc, anchors);
     this.world.add(this.scenery);
@@ -335,7 +336,10 @@ export class Game {
 
   private buildSky(loc: LocationDef) {
     const old = this.scene.getObjectByName('sky');
-    if (old) this.scene.remove(old);
+    if (old) {
+      this.scene.remove(old);
+      disposeTree(old);
+    }
     this.skyMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
@@ -350,7 +354,10 @@ export class Game {
     this.scene.add(sky);
     this.scene.fog = new THREE.Fog(loc.skyHorizon, 250, 1300);
 
-    if (this.sun) this.scene.remove(this.sun);
+    if (this.sun) {
+      this.scene.remove(this.sun);
+      disposeTree(this.sun);
+    }
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d')!;
@@ -367,7 +374,10 @@ export class Game {
     this.scene.add(this.sun);
 
     const oldClouds = this.scene.getObjectByName('clouds');
-    if (oldClouds) this.scene.remove(oldClouds);
+    if (oldClouds) {
+      this.scene.remove(oldClouds);
+      disposeTree(oldClouds);
+    }
     const cm = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c9c3d6', emissiveIntensity: 0.4, transparent: true, opacity: 0.85 });
     this.cloudMat = cm;
     const puffs: THREE.BufferGeometry[] = [];
@@ -523,6 +533,7 @@ export class Game {
     if (this.bgKites) {
       this.world.remove(this.bgKites);
       this.bgKites.dispose();
+      disposeTree(this.bgKites);
     }
     const colors = ['#e63946', '#ffd166', '#2a9d8f', '#118ab2', '#ff6fa8', '#8e44ad', '#3fbf5f', '#f4a261', '#ffffff', '#1b1b1b'];
     const geo = new THREE.ShapeGeometry(new THREE.Shape(OUTLINES.diamond.map(([x, y]) => new THREE.Vector2(x, y))));
@@ -663,8 +674,12 @@ export class Game {
 
   private removeVisual(id: string, v: KiteVisual) {
     this.world.remove(v.kite, v.line);
-    if (v.flyer) this.world.remove(v.flyer);
-    v.line.geometry.dispose();
+    disposeTree(v.kite);
+    disposeTree(v.line);
+    if (v.flyer) {
+      this.world.remove(v.flyer);
+      disposeTree(v.flyer);
+    }
     v.tag.remove();
     this.visuals.delete(id);
   }

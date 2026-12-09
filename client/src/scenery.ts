@@ -34,6 +34,7 @@ function getWindowTexture(): THREE.CanvasTexture {
   windowTex.wrapS = windowTex.wrapT = THREE.RepeatWrapping;
   windowTex.colorSpace = THREE.SRGBColorSpace;
   windowTex.magFilter = THREE.LinearFilter;
+  windowTex.userData.shared = true;
   return windowTex;
 }
 
@@ -43,6 +44,7 @@ function lambert(color: string, opts: { windows?: boolean; flat?: boolean } = {}
   let m = matCache.get(key);
   if (!m) {
     m = new THREE.MeshLambertMaterial({ color, map: opts.windows ? getWindowTexture() : null, flatShading: opts.flat });
+    m.userData.shared = true;
     matCache.set(key, m);
   }
   return m;
@@ -53,6 +55,7 @@ const gold = () => {
   let m = matCache.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color: '#e7b53c', metalness: 0.75, roughness: 0.3, emissive: '#6a4400', emissiveIntensity: 0.35 });
+    m.userData.shared = true;
     matCache.set(key, m);
   }
   return m;
@@ -776,6 +779,20 @@ function bakeStatic(root: THREE.Group): THREE.Group {
   }
   for (const k of keep) out.add(k);
   return out;
+}
+
+export function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    mesh.geometry?.dispose();
+    const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+    for (const m of mats) {
+      if (m.userData.shared) continue;
+      const map = (m as THREE.MeshBasicMaterial).map;
+      if (map && !map.userData.shared) map.dispose();
+      m.dispose();
+    }
+  });
 }
 
 export function animateScenery(group: THREE.Group, time: number) {
