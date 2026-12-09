@@ -346,3 +346,27 @@ describe('launch at match start', () => {
     expect(target.kite.len).toBe(START_LINE);
   });
 });
+
+describe('touch list after a cut', () => {
+  it('drops pairs with a kite that was just cut', () => {
+    const sent: ServerMsg[] = [];
+    const room = new Room('CUT1', sanitizeSettings({ bots: true }), (_to, m) => sent.push(m));
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.start('h1');
+    const [a, b] = [...room.players.values()];
+    for (const p of [a, b]) p.kite.len = 34;
+    a.kite.phi = 0.2;
+    b.kite.phi = -0.2;
+    b.kite.wear = 0.999;
+    b.kite.lastAttacker = a.id;
+    for (let i = 0; i < 40 && b.kite.alive; i++) {
+      a.kite.phi = 0.2;
+      b.kite.phi = -0.2;
+      room.tick(0.05);
+    }
+    expect(b.kite.alive).toBe(false);
+    expect(b.kite.hooked).toBe(false);
+    const last = sent.filter((m) => m.t === 'snap').at(-1);
+    expect(last && last.t === 'snap' && last.touch).toEqual([]);
+  });
+});

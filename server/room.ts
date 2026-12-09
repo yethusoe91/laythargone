@@ -296,6 +296,7 @@ export class Room {
       const msg: CutMsg = { t: 'cut', winner: w.id, loser: l.id, at: ev.at, streak: w.streak, points: pts };
       this.send(null, msg);
     }
+    this.touch = this.touch.filter(([a, b]) => this.players.get(a)?.kite.alive && this.players.get(b)?.kite.alive);
 
     if (this.scores.blue >= this.settings.targetCuts || this.scores.red >= this.settings.targetCuts || this.timeLeft <= 0) {
       this.finish();

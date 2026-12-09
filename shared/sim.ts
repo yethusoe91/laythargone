@@ -346,6 +346,7 @@ function crossesOnScreen(a: SimPlayer, ka: Vec3, b: SimPlayer, kb: Vec3, pa: Vec
 
 export function cutKite(k: KiteState, now: number): void {
   k.alive = false;
+  k.hooked = false;
   k.respawnAt = now + RESPAWN_SECONDS;
   k.wear = 0;
   k.pulling = false;
