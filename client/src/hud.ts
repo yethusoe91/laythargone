@@ -59,12 +59,19 @@ export class Hud {
       <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span>${t('touchingSub')}</span></div>
       <div class="hud-pointer" data-ref="pointer"><i class="arrow">➤</i><span data-ref="pointerLabel"></span></div>
       <div class="hud-coach" data-ref="coach" hidden><small data-ref="coachStep"></small><div data-ref="coachText"></div></div>
-      <div class="hud-help" data-ref="help">${t('helpShort')}</div>`;
+      <div class="hud-help" data-ref="help">${t('helpShort')}</div>
+      <div class="hud-rotate${sessionStorage.getItem('rotateSeen') ? ' gone' : ''}" data-ref="rotate"><span>📱↻</span><p>${t('rotate')}</p><button data-ref="rotateX" aria-label="close">✕</button></div>`;
     const pips = (n: number) => Array.from({ length: n }, () => '<i></i>').join('');
     this.el.querySelector('[data-ref="bluePips"]')!.innerHTML = pips(room.settings.targetCuts);
     this.el.querySelector('[data-ref="redPips"]')!.innerHTML = pips(room.settings.targetCuts);
     this.refs = {};
     this.el.querySelectorAll<HTMLElement>('[data-ref]').forEach((n) => (this.refs[n.dataset.ref!] = n));
+    const hideRotate = () => {
+      sessionStorage.setItem('rotateSeen', '1');
+      this.refs.rotate.classList.add('gone');
+    };
+    this.refs.rotateX.onclick = hideRotate;
+    if (matchMedia('(pointer: coarse) and (orientation: portrait)').matches) setTimeout(hideRotate, 8000);
     this.bindHold(this.refs.pull, (v) => (this.controls.pull = v));
     this.bindHold(this.refs.letout, (v) => (this.controls.letOut = v));
     this.bindHold(this.refs.left, (v) => (this.controls.steer = v ? -1 : 0));

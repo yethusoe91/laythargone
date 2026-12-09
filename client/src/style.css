@@ -1607,3 +1607,38 @@ input[type='range'] {
   align-items: center;
   gap: 10px;
 }
+
+.hud-rotate {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: none;
+  align-items: center;
+  gap: 10px;
+  width: min(300px, calc(100% - 40px));
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(43, 19, 14, 0.9);
+  border: 1px solid var(--card-border);
+  pointer-events: auto;
+  animation: pop 0.25s ease-out;
+}
+.hud-rotate span {
+  font-size: 26px;
+}
+.hud-rotate p {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.hud-rotate button {
+  padding: 4px 9px;
+  font-size: 14px;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .hud-rotate:not(.gone) {
+    display: flex;
+  }
+}

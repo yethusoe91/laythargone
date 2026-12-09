@@ -194,6 +194,17 @@ function makeFlyer(team: Team): THREE.Group {
   return g;
 }
 
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+const BG_KITES = 90;
+const BG_KITES_LOW = 30;
+
+export type Gfx = 'auto' | 'high' | 'low';
+
+function weakDevice(): boolean {
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return TOUCH && ((navigator.hardwareConcurrency || 8) <= 4 || (mem !== undefined && mem <= 3));
+}
+
 export class Game {
   readonly hud: Hud;
   onInput: ((input: PlayerInput) => void) | null = null;
@@ -233,13 +244,16 @@ export class Game {
   private touchingNow = false;
   private camPos = new THREE.Vector3();
   private camReady = false;
+  gfx: Gfx = (['auto', 'high', 'low'] as Gfx[]).find((g) => g === localStorage.getItem('gfx')) ?? 'auto';
+  private low = this.gfx === 'low' || (this.gfx === 'auto' && weakDevice());
+  private fpsWindow = { start: 0, frames: 0 };
   private coachStep = 0;
   private coachAcc = 0;
   private coachDoneAt = 0;
 
   constructor(canvas: HTMLCanvasElement, hudEl: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, window.devicePixelRatio));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.low, powerPreference: 'high-performance' });
+    this.applyQuality();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.add(this.world);
     this.scene.add(this.camera);
@@ -259,6 +273,38 @@ export class Game {
     this.resize();
     this.setLocation(findLocation('pyithu'), []);
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  setGfx(gfx: Gfx): void {
+    this.gfx = gfx;
+    localStorage.setItem('gfx', gfx);
+    this.low = gfx === 'low' || (gfx === 'auto' && weakDevice());
+    this.fpsWindow = { start: 0, frames: 0 };
+    this.applyQuality();
+  }
+
+  private applyQuality() {
+    const cap = this.low ? 1 : TOUCH ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(cap, window.devicePixelRatio));
+    if (this.bgKites) this.bgKites.count = this.low ? BG_KITES_LOW : BG_KITES;
+    this.resize();
+  }
+
+  private watchFps(now: number) {
+    if (this.gfx !== 'auto' || this.low || !this.playing || document.hidden) {
+      this.fpsWindow = { start: 0, frames: 0 };
+      return;
+    }
+    const w = this.fpsWindow;
+    if (!w.start) w.start = now;
+    w.frames++;
+    const elapsed = now - w.start;
+    if (elapsed < 4000) return;
+    if ((w.frames * 1000) / elapsed < 40) {
+      this.low = true;
+      this.applyQuality();
+    }
+    this.fpsWindow = { start: 0, frames: 0 };
   }
 
   setLocation(loc: LocationDef, anchors: Vec3[]): void {
@@ -346,8 +392,9 @@ export class Game {
     }
     const colors = ['#e63946', '#ffd166', '#2a9d8f', '#118ab2', '#ff6fa8', '#8e44ad', '#3fbf5f', '#f4a261', '#ffffff', '#1b1b1b'];
     const geo = new THREE.ShapeGeometry(new THREE.Shape(OUTLINES.diamond.map(([x, y]) => new THREE.Vector2(x, y))));
-    const count = 90;
+    const count = BG_KITES;
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), count);
+    mesh.count = this.low ? BG_KITES_LOW : BG_KITES;
     mesh.frustumCulled = false;
     this.bgData = [];
     const color = new THREE.Color();
@@ -625,6 +672,7 @@ export class Game {
     const time = now / 1000;
     const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
+    this.watchFps(now);
 
     this.animateBackgroundKites(time);
     if (this.scenery) animateScenery(this.scenery, time);
@@ -798,7 +846,7 @@ export class Game {
       }
     }
     if (this.coachStep === 5 && now - this.coachDoneAt > 7000) return this.hud.coach(null);
-    const keys: Key[] = ['coach1', 'coach2', 'coach3', 'coach4', 'coach5', 'coach6'];
+    const keys: Key[] = TOUCH ? ['coach1t', 'coach2t', 'coach3t', 'coach4', 'coach5', 'coach6'] : ['coach1', 'coach2', 'coach3', 'coach4', 'coach5', 'coach6'];
     this.hud.coach(t(keys[this.coachStep]), this.coachStep < 5 ? this.coachStep + 1 : 0, 5);
   }
 

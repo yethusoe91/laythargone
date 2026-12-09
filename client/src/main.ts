@@ -19,7 +19,7 @@ import {
 } from '../../shared/config.ts';
 import type { RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
 import * as sfx from './sfx.ts';
-import { Game } from './game.ts';
+import { Game, type Gfx } from './game.ts';
 import { getLang, setLang, t, type Key } from './i18n.ts';
 import { drawKitePreview } from './kiteArt.ts';
 import { Net } from './net.ts';
@@ -325,6 +325,7 @@ function renderEnd() {
 function renderMenu() {
   return `<div class="panel menu">${langToggle()}<h2>${t('menu')}</h2>
     <div class="help-list"><b>${t('controls')}</b><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></div>
+    <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button><button class="primary" data-act="resume">${t('resume')}</button></div></div>`;
 }
 
@@ -492,6 +493,10 @@ screens.addEventListener('click', (e) => {
   if (d.set) {
     const [k, v] = d.set.split(':');
     (state.settings as unknown as Record<string, number>)[k] = Number(v);
+    return render();
+  }
+  if (d.gfx) {
+    game.setGfx(d.gfx as Gfx);
     return render();
   }
   if (d.bots !== undefined) {
