@@ -201,3 +201,22 @@ describe('away players', () => {
     expect(room.players.has('a')).toBe(true);
   });
 });
+
+describe('play vs bot', () => {
+  const kite = { shape: 'diamond', primary: '#fff', secondary: '#000', accent: '#f00', pattern: 'solid', strength: 3 } as const;
+  it('starts at once with tuned enemy bots and no second human', () => {
+    const room = new Room('SOLO', sanitizeSettings({ teamSize: 2, solo: 'hard' }), () => {});
+    room.addHuman('h1', 'Mya', kite);
+    expect(room.phase).toBe('playing');
+    const players = [...room.players.values()];
+    expect(players).toHaveLength(4);
+    const enemies = players.filter((p) => p.team === 'red');
+    expect(enemies.every((p) => p.bot && p.memory!.skill === 1 && p.mult > 1.2)).toBe(true);
+    const mate = players.find((p) => p.team === 'blue' && p.bot)!;
+    expect(mate.memory!.skill).toBeLessThan(1);
+    expect(room.addHuman('h2', 'Su', kite)).toBeNull();
+  });
+  it('ignores an unknown level', () => {
+    expect(sanitizeSettings({ solo: 'godlike' as never }).solo).toBeUndefined();
+  });
+});

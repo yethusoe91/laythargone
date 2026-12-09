@@ -1108,6 +1108,9 @@ input[type='range'] {
   border: 1px dashed var(--card-border);
   background: rgba(232, 176, 75, 0.08);
 }
+.solo-box .chips {
+  flex-wrap: nowrap;
+}
 .practice-box p {
   flex: 1;
   margin: 0;
@@ -1596,6 +1599,12 @@ input[type='range'] {
 }
 
 @media (max-width: 480px) {
+  .solo-box {
+    flex-wrap: wrap;
+  }
+  .solo-box p {
+    flex-basis: calc(100% - 60px);
+  }
   .shapes {
     grid-template-columns: repeat(3, 1fr);
   }

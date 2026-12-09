@@ -9,6 +9,9 @@ export interface IceServer {
   credential?: string;
 }
 
+export type BotLevel = 'easy' | 'normal' | 'hard';
+export const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
+
 export type Phase = 'lobby' | 'playing' | 'ended';
 
 export interface RoomSettings {
@@ -17,6 +20,7 @@ export interface RoomSettings {
   targetCuts: number;
   duration: number;
   practice?: boolean;
+  solo?: BotLevel;
   bots: boolean;
 }
 

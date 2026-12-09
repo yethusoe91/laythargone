@@ -15,7 +15,8 @@ import {
 } from '../shared/config.ts';
 import { gameWind } from '../shared/weather.ts';
 import { liveWeather } from './weather.ts';
-import type { CutMsg, PlayerInfo, RoomInfo, RoomSettings, ServerMsg, Snapshot } from '../shared/protocol.ts';
+import { BOT_LEVELS } from '../shared/protocol.ts';
+import type { BotLevel, CutMsg, PlayerInfo, RoomInfo, RoomSettings, ServerMsg, Snapshot } from '../shared/protocol.ts';
 import {
   assignTeam,
   botThink,
@@ -33,6 +34,12 @@ import {
   type SimPlayer,
   type Vec3,
 } from '../shared/sim.ts';
+
+const LEVEL_TUNING: Record<BotLevel, { skill: number; mult: number }> = {
+  easy: { skill: 0.2, mult: 0.6 },
+  normal: { skill: 0.7, mult: 1 },
+  hard: { skill: 1, mult: 1.35 },
+};
 
 const BOT_NAMES = ['Ko Zaw', 'Ma Hnin', 'Aung Aung', 'Thura', 'Su Su', 'Min Min', 'Nilar', 'Kyaw Gyi', 'Phyo', 'Moe Moe', 'Zarni', 'Ei Ei'];
 const CLIENT_STATE_TIMEOUT = 0.5;
@@ -62,13 +69,15 @@ export function makeCode(rng: () => number = Math.random): string {
 
 export function sanitizeSettings(s: Partial<RoomSettings> | undefined): RoomSettings {
   const pick = (list: number[], v: unknown, d: number) => (list.includes(Number(v)) ? Number(v) : d);
+  const solo = BOT_LEVELS.find((l) => l === s?.solo);
   if (s?.practice) return { location: findLocation(String(s.location ?? '')).id, teamSize: 1, targetCuts: 5, duration: 300, practice: true, bots: true };
   return {
     location: findLocation(String(s?.location ?? '')).id,
     teamSize: pick(TEAM_SIZES, s?.teamSize, DEFAULT_ROOM.teamSize),
     targetCuts: pick(TARGET_CUTS, s?.targetCuts, DEFAULT_ROOM.targetCuts),
     duration: pick(DURATIONS, s?.duration, DEFAULT_ROOM.duration),
-    bots: s?.bots === true,
+    bots: s?.bots === true || !!solo,
+    ...(solo ? { solo } : {}),
   };
 }
 
@@ -109,7 +118,7 @@ export class Room {
   }
 
   addHuman(id: string, name: string, kite: KiteConfig, preferred?: Team): RoomPlayer | null {
-    if (this.settings.practice && this.humans.length > 0) return null;
+    if ((this.settings.practice || this.settings.solo) && this.humans.length > 0) return null;
     const counts = { blue: 0, red: 0 };
     for (const p of this.humans) counts[p.team]++;
     const team = assignTeam(counts, this.settings.teamSize, preferred);
@@ -119,7 +128,7 @@ export class Room {
     this.players.set(id, player);
     if (!this.hostId) this.hostId = id;
     this.layout();
-    if (this.settings.practice) this.start(id);
+    if (this.settings.practice || this.settings.solo) this.start(id);
     return player;
   }
 
@@ -141,7 +150,7 @@ export class Room {
   }
 
   setBots(byId: string, on: boolean): void {
-    if (byId !== this.hostId || this.phase !== 'lobby' || this.settings.practice) return;
+    if (byId !== this.hostId || this.phase !== 'lobby' || this.settings.practice || this.settings.solo) return;
     this.settings = { ...this.settings, bots: !!on };
     this.dirty = true;
   }
@@ -361,6 +370,12 @@ export class Room {
       bot.dummy = true;
       bot.name = 'Target';
       bot.mult = 0.27;
+    }
+    const level = this.settings.solo;
+    if (level && !this.humans.some((h) => h.team === team)) {
+      const { skill, mult } = LEVEL_TUNING[level];
+      bot.memory!.skill = skill;
+      bot.mult *= mult;
     }
     this.players.set(id, bot);
   }

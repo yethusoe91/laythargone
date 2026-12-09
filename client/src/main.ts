@@ -18,7 +18,8 @@ import {
   type LocationDef,
   type Team,
 } from '../../shared/config.ts';
-import type { LiveWeather, RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
+import { BOT_LEVELS } from '../../shared/protocol.ts';
+import type { BotLevel, LiveWeather, RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
 import { weatherIcon } from '../../shared/weather.ts';
 import * as sfx from './sfx.ts';
 import { Game, type Gfx } from './game.ts';
@@ -51,6 +52,7 @@ const state = {
   kite: sanitizeKite(JSON.parse(localStorage.getItem('kite') || 'null') ?? DEFAULT_KITE),
   joinCode: (params.get('room') || '').toUpperCase(),
   team: undefined as Team | undefined,
+  level: (BOT_LEVELS.find((l) => l === localStorage.getItem('level')) ?? 'normal') as BotLevel,
   settings: { ...DEFAULT_ROOM },
   room: null as RoomInfo | null,
   me: '',
@@ -266,6 +268,7 @@ function renderPlay() {
   const err = state.error ? `<p class="error">${esc(state.error)}</p>` : '';
   return shell(`<h2>${t('play')} · ${esc(loc.name)}</h2>${err}
     <div class="practice-box"><span class="brand-kite">🎯</span><p><b>${t('practice')}</b>${t('practiceNote')}</p><button class="primary" data-act="practice">${t('practiceGo')}</button></div>
+    <div class="practice-box solo-box"><span class="brand-kite">🤖</span><p><b>${t('solo')}</b>${t('soloNote')}</p><div class="chips">${BOT_LEVELS.map((l) => `<button class="chip${state.level === l ? ' sel' : ''}" data-level="${l}">${t(l)}</button>`).join('')}</div><button class="primary" data-act="solo">${t('soloGo')}</button></div>
     <div class="play-grid">
       <section>
         <h3>${t('createRoom')}</h3>
@@ -491,6 +494,10 @@ function act(action: string) {
     case 'practice':
       net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), practice: true }, team: 'blue' });
       break;
+    case 'solo':
+      localStorage.setItem('level', state.level);
+      net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), solo: state.level }, team: 'blue' });
+      break;
     case 'create':
       net.send({ t: 'create', name: state.name, kite: state.kite, settings: settings(), team: state.team });
       break;
@@ -569,6 +576,10 @@ screens.addEventListener('click', (e) => {
     const on = d.bots === '1';
     if (state.step === 'lobby') net.send({ t: 'bots', on });
     else state.settings.bots = on;
+    return render();
+  }
+  if (d.level) {
+    state.level = d.level as BotLevel;
     return render();
   }
   if (d.team !== undefined) {
