@@ -19,7 +19,8 @@ interface Signal {
   candidate?: RTCIceCandidateInit;
 }
 
-const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const FALLBACK_ICE: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const ICE_WAIT_MS = 2500;
 
 export type VoiceStatus = 'off' | 'starting' | 'on' | 'blocked' | 'unsupported';
 
@@ -38,6 +39,8 @@ export class Voice {
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
   private peers = new Map<string, Peer>();
+  private iceServers: RTCIceServer[] = FALLBACK_ICE;
+  private iceReady: (() => void) | null = null;
 
   constructor(private net: Net, private hooks: VoiceHooks) {
     this.status = Voice.supported() ? 'off' : 'unsupported';
@@ -62,6 +65,16 @@ export class Voice {
     }
     this.ctx = new AudioContext();
     await this.ctx.resume().catch(() => undefined);
+    await new Promise<void>((done) => {
+      const timer = setTimeout(done, ICE_WAIT_MS);
+      this.iceReady = () => {
+        clearTimeout(timer);
+        done();
+      };
+      this.net.send({ t: 'ice' });
+    });
+    this.iceReady = null;
+    if (!this.stream) return;
     this.status = 'on';
     this.net.send({ t: 'voice', on: true });
     this.hooks.onChange();
@@ -103,6 +116,11 @@ export class Voice {
   }
 
   handle(msg: ServerMsg): void {
+    if (msg.t === 'ice') {
+      this.iceServers = msg.servers;
+      this.iceReady?.();
+      return;
+    }
     if (this.status !== 'on') return;
     switch (msg.t) {
       case 'voice-peers':
@@ -161,7 +179,7 @@ export class Voice {
   }
 
   private makePeer(id: string): Peer {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const audio = new Audio();
     audio.muted = true;
     const peer: Peer = { pc, sender: null, gain: null, audio, pendingIce: [], talking: false, channel: 'team' };

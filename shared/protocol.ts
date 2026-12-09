@@ -3,6 +3,12 @@ import type { Vec3 } from './sim.ts';
 
 export type VoiceChannel = 'team' | 'near';
 
+export interface IceServer {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
 export type Phase = 'lobby' | 'playing' | 'ended';
 
 export interface RoomSettings {
@@ -86,6 +92,7 @@ export type ClientMsg =
   | { t: 'leave' }
   | { t: 'resume'; code: string; id: string; token: string }
   | { t: 'ping' }
+  | { t: 'ice' }
   | { t: 'voice'; on: boolean }
   | { t: 'rtc'; to: string; data: unknown }
   | { t: 'talk'; on: boolean; channel: VoiceChannel };
@@ -94,6 +101,7 @@ export type ServerMsg =
   | { t: 'joined'; you: string; code: string; token: string }
   | { t: 'resume-failed' }
   | { t: 'pong' }
+  | { t: 'ice'; servers: IceServer[] }
   | { t: 'room'; room: RoomInfo }
   | Snapshot
   | CutMsg

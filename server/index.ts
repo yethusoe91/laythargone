@@ -4,9 +4,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createServer as createHttpsServer } from 'node:https';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import type { ClientMsg, IceServer, ServerMsg } from '../shared/protocol.ts';
 import { Room, makeCode, sanitizeSettings } from './room.ts';
 
 const PORT = Number(process.env.PORT) || 7460;
@@ -20,6 +20,17 @@ const PROD = process.env.NODE_ENV === 'production';
 const MAX_RTC_BYTES = 20_000;
 const AWAY_GRACE_MS = 30_000;
 const HEARTBEAT_MS = 5_000;
+const TURN_SECRET = process.env.TURN_SECRET ?? '';
+const TURN_URLS = (process.env.TURN_URLS ?? '').split(',').map((u) => u.trim()).filter(Boolean);
+const TURN_TTL_S = 6 * 3600;
+const STUN: IceServer = { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] };
+
+function iceServers(id: string): IceServer[] {
+  if (!TURN_SECRET || !TURN_URLS.length) return [STUN];
+  const username = `${Math.floor(Date.now() / 1000) + TURN_TTL_S}:${id}`;
+  const credential = createHmac('sha1', TURN_SECRET).update(username).digest('base64');
+  return [STUN, { urls: TURN_URLS, username, credential }];
+}
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -209,6 +220,9 @@ function onConnection(ws: WebSocket) {
         welcome(ws, id, target);
         break;
       }
+      case 'ice':
+        if (room) sendTo(ws, { t: 'ice', servers: iceServers(id) });
+        break;
       case 'ping':
         sendTo(ws, { t: 'pong' });
         break;
