@@ -53,6 +53,9 @@ const state = {
   joinCode: (params.get('room') || '').toUpperCase(),
   team: undefined as Team | undefined,
   editingKite: false,
+  mode: null as Mode | null,
+  friendsTab: 'create' as 'create' | 'join',
+  kiteTab: 'shape' as KiteTab,
   kiteBefore: null as KiteConfig | null,
   level: (BOT_LEVELS.find((l) => l === localStorage.getItem('level')) ?? 'normal') as BotLevel,
   settings: { ...DEFAULT_ROOM },
@@ -144,6 +147,7 @@ function startResume() {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function go(step: Step) {
+  if (step !== 'play') state.mode = null;
   state.step = step;
   state.error = '';
   render();
@@ -155,11 +159,33 @@ function langToggle() {
 
 let shownStep = '';
 
-function shell(inner: string, wide = false) {
+interface Sheet {
+  title: string;
+  body: string;
+  foot?: string;
+  wide?: boolean;
+  cls?: string;
+}
+
+function shell(o: Sheet) {
   const enter = shownStep !== state.step;
   shownStep = state.step;
-  return `<div class="panel${wide ? ' wide' : ''}${enter ? ' enter' : ''}">${langToggle()}${inner}</div>`;
+  return `<div class="panel${o.wide ? ' wide' : ''}${o.cls ? ` ${o.cls}` : ''}${enter ? ' enter' : ''}">
+    <header class="panel-head"><h2>${o.title}</h2>${langToggle()}</header>
+    <div class="panel-body">${o.body}</div>
+    ${o.foot ? `<footer class="panel-foot">${o.foot}</footer>` : ''}
+  </div>`;
 }
+
+function modal(o: Sheet) {
+  return `<div class="modal-back" data-close="1"><div class="panel modal${o.cls ? ` ${o.cls}` : ''}" role="dialog" aria-modal="true">
+    <header class="panel-head"><h2>${o.title}</h2><button class="modal-x" data-act="closeModal" aria-label="${t('close')}">✕</button></header>
+    <div class="panel-body">${o.body}</div>
+    ${o.foot ? `<footer class="panel-foot">${o.foot}</footer>` : ''}
+  </div></div>`;
+}
+
+const btn = (act: string, icon: string, label: string, extra = '') => `<button data-act="${act}" class="act-btn"${extra} title="${label}"><span class="act-icon">${icon}</span><span class="act-label">${label}</span></button>`;
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -192,7 +218,7 @@ function iosHelp() {
 }
 
 function brand() {
-  return `<div class="brand"><span class="brand-kite">🪁</span><div><h1>Laythargone</h1><p>${t('tagline')}</p></div></div>${installBar()}`;
+  return `<span class="brand"><span class="brand-kite">🪁</span><span><span class="brand-name">Laythargone</span><small>${t('tagline')}</small></span></span>`;
 }
 
 function placeWeather(l: LocationDef) {
@@ -210,40 +236,60 @@ function renderPlace() {
       ${placeWeather(l)}
     </button>`,
   ).join('');
-  return shell(`${brand()}<h2>${t('pickPlace')}</h2><div class="places">${cards}</div>
-    <div class="row-end"><button class="primary" data-act="toName">${t('next')} →</button></div>`, true);
+  const loc = findLocation(state.locationId);
+  return shell({
+    title: brand(),
+    wide: true,
+    cls: 'place-sheet',
+    body: `${installBar()}<h3 class="section-title">${t('pickPlace')}</h3><div class="places">${cards}</div>`,
+    foot: `<span class="foot-note">📍 <b>${esc(loc.name)}</b></span><button class="primary" data-act="toName">${t('next')} →</button>`,
+  });
 }
 
 function renderName() {
   const joining = state.joinCode ? `<p class="note">${t('joiningRoom', { code: esc(state.joinCode) })}</p>` : '';
-  return shell(`${brand()}${joining}<h2>${t('yourName')}</h2>
-    <input class="big-input" id="name" maxlength="16" placeholder="${t('namePh')}" value="${esc(state.name)}" autocomplete="nickname" />
-    <div class="row-between">${state.joinCode ? '<span></span>' : `<button data-act="toPlace">← ${t('back')}</button>`}
-    <button class="primary" data-act="toKite">${t('next')} →</button></div>`);
+  return shell({
+    title: t('yourName'),
+    body: `${joining}<input class="big-input" id="name" maxlength="16" placeholder="${t('namePh')}" value="${esc(state.name)}" autocomplete="nickname" />`,
+    foot: `${state.joinCode ? '<span></span>' : `<button data-act="toPlace">← ${t('back')}</button>`}<button class="primary" data-act="toKite">${t('next')} →</button>`,
+  });
 }
 
 function swatches(which: 'primary' | 'secondary' | 'accent') {
   return PALETTE.map((c) => `<button class="swatch${state.kite[which] === c ? ' sel' : ''}" style="background:${c}" data-color="${which}:${c}" aria-label="${c}"></button>`).join('');
 }
 
+const KITE_TABS = ['shape', 'pattern', 'colours', 'string'] as const;
+type KiteTab = (typeof KITE_TABS)[number];
+
 function renderKite() {
   const k = state.kite;
   const stats = stringStats(k.strength);
   const shapeNames: Record<string, string> = { fighter: 'Fighter', hexagon: 'Hexagon', diamond: 'Diamond', butterfly: 'Butterfly', bird: 'Bird', delta: 'Delta', star: 'Star', heart: 'Heart', fish: 'Fish', crescent: 'Crescent', rokkaku: 'Rokkaku', lotus: 'Lotus' };
   const patternNames: Record<string, string> = { quarters: 'Four blocks', cross: 'Cross', moon: 'Moon & drop', face: 'Face', rays: 'Rays', stripes: 'Stripes', spots: 'Spots', solid: 'Plain', checker: 'Checker', zigzag: 'Zigzag', peacock: 'Peacock', sun: 'Sun', stars: 'Stars', waves: 'Waves', halves: 'Halves', sash: 'Sash' };
-  return shell(`<h2>${t('kiteSetup')}</h2>
-    <div class="kite-builder">
+  const sec = (tab: KiteTab, html: string) => `<section class="ksec${state.kiteTab === tab ? ' on' : ''}"><label>${t(tab)}</label>${html}</section>`;
+  const swatchRow = (which: 'primary' | 'secondary' | 'accent', key: Key) => `<div class="swatch-row"><span>${t(key)}</span><div class="swatches">${swatches(which)}</div></div>`;
+  const foot = state.editingKite
+    ? `<button data-act="kiteCancel">← ${t('back')}</button><button class="primary" data-act="kiteSave">${t('kiteSave')} ✓</button>`
+    : `<button data-act="toName">← ${t('back')}</button>${state.joinCode ? `<button class="primary" data-act="join">${t('joinCode', { code: esc(state.joinCode) })} →</button>` : `<button class="primary" data-act="toPlay">${t('play')} →</button>`}`;
+  return shell({
+    title: t('kiteSetup'),
+    wide: true,
+    cls: 'kite-sheet',
+    body: `<div class="kite-builder">
       <div class="kite-preview"><canvas id="preview" width="320" height="400"></canvas><div class="kite-name">${esc(state.name)}</div></div>
       <div class="kite-opts">
-        <label>${t('shape')}</label><div class="shapes">${SHAPES.map((s) => `<button class="shape-chip${k.shape === s ? ' sel' : ''}" data-shape="${s}"><canvas class="mini-kite" width="96" height="96" data-kite='${esc(JSON.stringify({ ...k, shape: s, pattern: k.shape === s ? k.pattern : SHAPE_DEFAULTS[s] }))}'></canvas><span>${shapeNames[s]}</span></button>`).join('')}</div>
-        <label>${t('pattern')}</label><div class="chips">${PATTERNS.map((p) => `<button class="chip${k.pattern === p ? ' sel' : ''}" data-pattern="${p}">${patternNames[p]}</button>`).join('')}</div>
-        <label>${t('colours')}</label><div class="swatches">${swatches('primary')}</div><div class="swatches">${swatches('secondary')}</div><div class="swatches">${swatches('accent')}</div>
-        <label>${t('string')}</label>
-        <input type="range" min="1" max="5" step="1" value="${k.strength}" id="strength" />
+        <div class="kite-tabs">${KITE_TABS.map((tab) => `<button class="${state.kiteTab === tab ? 'sel' : ''}" data-ktab="${tab}">${t(tab)}</button>`).join('')}</div>
+        ${sec('shape', `<div class="shapes">${SHAPES.map((s) => `<button class="shape-chip${k.shape === s ? ' sel' : ''}" data-shape="${s}"><canvas class="mini-kite" width="96" height="96" data-kite='${esc(JSON.stringify({ ...k, shape: s, pattern: k.shape === s ? k.pattern : SHAPE_DEFAULTS[s] }))}'></canvas><span>${shapeNames[s]}</span></button>`).join('')}</div>`)}
+        ${sec('pattern', `<div class="chips">${PATTERNS.map((p) => `<button class="chip${k.pattern === p ? ' sel' : ''}" data-pattern="${p}">${patternNames[p]}</button>`).join('')}</div>`)}
+        ${sec('colours', `${swatchRow('primary', 'colourMain')}${swatchRow('secondary', 'colourSecond')}${swatchRow('accent', 'colourTrim')}`)}
+        ${sec('string', `<input type="range" min="1" max="5" step="1" value="${k.strength}" id="strength" />
         <div class="string-stats"><span>💪 ${t('strength')} <b>${'●'.repeat(k.strength)}${'○'.repeat(5 - k.strength)}</b></span><span>🧵 ${t('maxLine')} <b>${stats.maxLine} m</b></span></div>
+        <p class="note">${t('stringNote')}</p>`)}
       </div>
-    </div>
-    ${state.editingKite ? `<div class="row-between"><button data-act="kiteCancel">← ${t('back')}</button><button class="primary" data-act="kiteSave">${t('kiteSave')} ✓</button></div>` : `<div class="row-between"><button data-act="toName">← ${t('back')}</button>${state.joinCode ? `<button class="primary" data-act="join">${t('joinCode', { code: esc(state.joinCode) })} →</button>` : `<button class="primary" data-act="toPlay">${t('play')} →</button>`}</div>`}`, true);
+    </div>`,
+    foot,
+  });
 }
 
 function roomStep(): Step {
@@ -269,30 +315,66 @@ function teamPicker() {
   return `<div class="chips">${opts.map(([v, k]) => `<button class="chip team-chip ${v}${(state.team ?? '') === v ? ' sel' : ''}" data-team="${v}">${t(k)}</button>`).join('')}</div>`;
 }
 
+type Mode = 'practice' | 'bot' | 'friends';
+const MODES: [Mode, string, Key, Key][] = [
+  ['practice', '🎯', 'practice', 'practiceNote'],
+  ['bot', '🤖', 'solo', 'modeBotNote'],
+  ['friends', '👥', 'modeFriends', 'modeFriendsNote'],
+];
+
+function matchOptions() {
+  return `<div class="opt-grid">
+    <div><label>${t('teamSize')}</label>${optionRow('teamSize', TEAM_SIZES, (v) => `${v} v ${v}`)}</div>
+    <div><label>${t('target')}</label>${optionRow('targetCuts', TARGET_CUTS, (v) => `${v} ${t('cuts')}`)}</div>
+    <div><label>${t('time')}</label>${optionRow('duration', DURATIONS, (v) => `${v / 60} min`)}</div>
+  </div>`;
+}
+
+function renderMode(): string {
+  const err = state.error ? `<p class="error">${esc(state.error)}</p>` : '';
+  const cancel = `<button data-act="closeModal">${t('cancel')}</button>`;
+  switch (state.mode) {
+    case 'practice':
+      return modal({
+        title: `🎯 ${t('practice')}`,
+        body: `${err}<p class="lead">${t('practiceNote')}</p><ul class="steps"><li>${t('practiceStep1')}</li><li>${t('practiceStep2')}</li><li>${t('practiceStep3')}</li></ul>`,
+        foot: `${cancel}<button class="primary" data-act="practice">${t('practiceGo')} →</button>`,
+      });
+    case 'bot':
+      return modal({
+        title: `🤖 ${t('solo')}`,
+        body: `${err}<label>${t('level')}</label><div class="level-pick">${BOT_LEVELS.map((l) => `<button class="level${state.level === l ? ' sel' : ''}" data-level="${l}"><b>${t(l)}</b><small>${t(`${l}Note` as Key)}</small></button>`).join('')}</div>${matchOptions()}`,
+        foot: `${cancel}<button class="primary" data-act="solo">${t('soloGo')} →</button>`,
+      });
+    case 'friends': {
+      const tab = state.friendsTab;
+      const tabs = `<div class="seg tabs"><button class="${tab === 'create' ? 'sel' : ''}" data-ftab="create">＋ ${t('createRoom')}</button><button class="${tab === 'join' ? 'sel' : ''}" data-ftab="join">🔑 ${t('joinRoom')}</button></div>`;
+      const body =
+        tab === 'create'
+          ? `${matchOptions()}<div class="opt-grid"><div><label>${t('bots')}</label>${botsPicker(state.settings.bots)}</div><div><label>${t('team')}</label>${teamPicker()}</div></div>`
+          : `<label>${t('codePh')}</label><input class="big-input code" id="code" maxlength="4" placeholder="ABCD" value="${esc(state.joinCode)}" autocapitalize="characters" /><label>${t('team')}</label>${teamPicker()}`;
+      return modal({
+        title: `👥 ${t('modeFriends')}`,
+        body: `${tabs}${err}${body}`,
+        foot: `${cancel}${tab === 'create' ? `<button class="primary" data-act="create">${t('createRoom')} →</button>` : `<button class="primary" data-act="join">${t('join')} →</button>`}`,
+      });
+    }
+    default:
+      return '';
+  }
+}
+
 function renderPlay() {
   const loc = findLocation(state.locationId);
-  const err = state.error ? `<p class="error">${esc(state.error)}</p>` : '';
-  return shell(`<h2>${t('play')} · ${esc(loc.name)}</h2>${err}
-    <div class="practice-box"><span class="brand-kite">🎯</span><p><b>${t('practice')}</b>${t('practiceNote')}</p><button class="primary" data-act="practice">${t('practiceGo')}</button></div>
-    <div class="practice-box solo-box"><span class="brand-kite">🤖</span><p><b>${t('solo')}</b>${t('soloNote')}</p><div class="chips">${BOT_LEVELS.map((l) => `<button class="chip${state.level === l ? ' sel' : ''}" data-level="${l}">${t(l)}</button>`).join('')}</div><button class="primary" data-act="solo">${t('soloGo')}</button></div>
-    <div class="play-grid">
-      <section>
-        <h3>${t('createRoom')}</h3>
-        <label>${t('teamSize')}</label>${optionRow('teamSize', TEAM_SIZES, (v) => `${v} v ${v}`)}
-        <label>${t('target')}</label>${optionRow('targetCuts', TARGET_CUTS, (v) => `${v} ${t('cuts')}`)}
-        <label>${t('time')}</label>${optionRow('duration', DURATIONS, (v) => `${v / 60} min`)}
-        <label>${t('bots')}</label>${botsPicker(state.settings.bots)}
-        <label>${t('team')}</label>${teamPicker()}
-        <button class="primary full" data-act="create">${t('createRoom')}</button>
-      </section>
-      <section>
-        <h3>${t('joinRoom')}</h3>
-        <input class="big-input code" id="code" maxlength="4" placeholder="${t('codePh')}" value="${esc(state.joinCode)}" autocapitalize="characters" />
-        <label>${t('team')}</label>${teamPicker()}
-        <button class="primary full" data-act="join">${t('join')}</button>
-      </section>
-    </div>
-    <div class="row-between"><button data-act="toKite">← ${t('back')}</button><span></span></div>`, true);
+  const err = state.error && !state.mode ? `<p class="error">${esc(state.error)}</p>` : '';
+  const tiles = MODES.map(([mode, icon, title, note]) => `<button class="mode" data-mode="${mode}"><span class="mode-icon">${icon}</span><b>${t(title)}</b><small>${t(note)}</small><span class="mode-go">→</span></button>`).join('');
+  return shell({
+    title: t('howPlay'),
+    wide: true,
+    cls: 'play-sheet',
+    body: `${err}<div class="modes">${tiles}</div>`,
+    foot: `<button data-act="toKite">← ${t('back')}</button><button class="foot-note link" data-act="toPlace">📍 <b>${esc(loc.name)}</b> · ${t('change')}</button>`,
+  });
 }
 
 interface ServerInfo {
@@ -346,15 +428,22 @@ function renderLobby() {
     const empty = Array.from({ length: Math.max(0, room.settings.teamSize - members.length) }, () => `<li class="empty">${room.settings.bots ? `🤖 ${t('bot')}` : `· ${t('open')}`}</li>`).join('');
     return `<div class="team-col ${team}"><h3 style="color:${TEAM_COLORS[team]}">${t(team)}</h3><ul>${rows}${empty}</ul></div>`;
   };
-  return shell(`<h2>${t('lobby')} <span class="code-big">${room.code}</span></h2>
-    <p class="note">${t('roomPlace')}: <b>${esc(loc.name)}</b> · ${esc(loc.nameMy)} · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
-    <div class="share"><span>${t('share')}</span><input readonly value="${esc(shareLink(room.code))}" id="share" /><button data-act="copy">${t('copy')}</button></div>
+  const rule = `<p class="note lobby-rule">${t(room.settings.bots ? 'botsFill' : 'botsOff')}${canStart(room) ? '' : ` <b>${t('needBothTeams')}</b>`}</p>`;
+  return shell({
+    title: `${t('lobby')} <span class="code-big">${room.code}</span>`,
+    wide: true,
+    cls: 'room-sheet',
+    body: `<p class="note room-meta">📍 <b>${esc(loc.name)}</b> · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
+    <div class="share"><input readonly value="${esc(shareLink(room.code))}" id="share" /><button data-act="copy">📋 ${t('copy')}</button></div>
     <div class="teams">${col('blue')}${col('red')}</div>
-    <p class="note lobby-rule">${t(room.settings.bots ? 'botsFill' : 'botsOff')}${canStart(room) ? '' : ` <b>${t('needBothTeams')}</b>`}</p>
-    <div class="lobby-tools">${isHost ? botsPicker(room.settings.bots) : ''}<div class="voice-slot"></div></div>
-    <div class="row-between"><button data-act="leave">${t('leave')}</button>
-      <div class="row-gap"><button data-act="editKite">🪁 ${t('changeKite')}</button><button data-act="switch">⇄ ${t('switchTeam')}</button>
-      ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
+    ${rule}
+    <div class="room-tools">
+      ${isHost ? `<div><label>${t('bots')}</label>${botsPicker(room.settings.bots)}</div>` : ''}
+      <div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div>
+    </div>`,
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}${btn('switch', '⇄', t('switchTeam'))}
+      ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
+  });
 }
 
 function renderEnd() {
@@ -370,12 +459,14 @@ function renderEnd() {
       .join('');
     return `<div class="team-col ${team}"><h3 style="color:${TEAM_COLORS[team]}">${t(team)}</h3><ul class="results">${rows}</ul></div>`;
   };
-  return shell(`<h2 class="end-title ${room.winner}">${title}</h2>
-    <div class="teams">${col('blue')}${col('red')}</div>
-    <div class="voice-slot"></div>
-    <div class="row-between"><button data-act="leave">${t('leave')}</button>
-    <div class="row-gap"><button data-act="editKite">🪁 ${t('changeKite')}</button>
-    ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
+  return shell({
+    title: `<span class="end-title ${room.winner}">${title}</span>`,
+    wide: true,
+    cls: 'end-sheet',
+    body: `<div class="teams">${col('blue')}${col('red')}</div><div class="room-tools"><div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div></div>`,
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}
+    ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
+  });
 }
 
 function canSwitchNow(room: RoomInfo): boolean {
@@ -384,6 +475,12 @@ function canSwitchNow(room: RoomInfo): boolean {
   const other: Team = me.team === 'blue' ? 'red' : 'blue';
   if (room.players.filter((p) => !p.bot && p.team === other).length >= room.settings.teamSize) return false;
   return room.settings.bots || room.players.some((p) => !p.bot && p.team === me.team && p.id !== me.id);
+}
+
+function voiceMenu(): string {
+  if (voice.status !== 'on') return '';
+  const chan = (c: 'team' | 'near', icon: string, key: Key) => `<button class="chip${voice.channel === c ? ' sel' : ''}" data-vchan="${c}">${icon} ${t(key)}</button>`;
+  return `<label>${t('voiceTitle')}</label><div class="chips">${chan('team', '📻', voice.teamless ? 'voiceAll' : 'voiceTeam')}${chan('near', '📍', 'voiceNear')}<button class="chip${voice.openMic ? ' sel' : ''}" data-act="openMic">📢 ${t('voiceOpen')}</button><button class="chip" data-act="voiceOff">🔇 ${t('voiceOff')}</button></div>`;
 }
 
 function switchRow(): string {
@@ -397,11 +494,17 @@ function switchRow(): string {
 }
 
 function renderMenu() {
-  return `<div class="panel menu">${langToggle()}<h2>${t('menu')}</h2>${switchRow()}
-    <div class="help-list"><b>${t('controls')}</b><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></div>
-    <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
-    <div class="chips"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button></div>
-    <div class="row-between"><button data-act="leave">${t('leave')}</button><button class="primary" data-act="resume">${t('resume')}</button></div></div>`;
+  return `<div class="modal-back menu-back"><div class="panel modal menu" role="dialog" aria-modal="true">
+    <header class="panel-head"><h2>${t('menu')}</h2>${langToggle()}</header>
+    <div class="panel-body">
+      ${switchRow()}
+      ${voiceMenu()}
+      <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
+      <div class="chips stats-chip"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button></div>
+      <details class="help-list"><summary>${t('controls')}</summary><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></details>
+    </div>
+    <footer class="panel-foot"><button data-act="leave">← ${t('leave')}</button><button class="primary" data-act="resume">${t('resume')} 🪁</button></footer>
+  </div></div>`;
 }
 
 function render() {
@@ -421,7 +524,7 @@ function render() {
       html = renderKite();
       break;
     case 'play':
-      html = renderPlay();
+      html = renderPlay() + renderMode();
       break;
     case 'lobby':
       html = renderLobby();
@@ -558,6 +661,19 @@ function act(action: string) {
       setStats(!statsOn);
       render();
       break;
+    case 'voiceOff':
+      voice.disable();
+      render();
+      break;
+    case 'openMic':
+      voice.setOpenMic(!voice.openMic);
+      render();
+      break;
+    case 'closeModal':
+      state.mode = null;
+      state.error = '';
+      render();
+      break;
     case 'editKite':
       state.editingKite = true;
       state.kiteBefore = state.kite;
@@ -600,6 +716,11 @@ function act(action: string) {
 }
 
 screens.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).dataset.close && state.mode) {
+    state.mode = null;
+    state.error = '';
+    return render();
+  }
   const el = (e.target as HTMLElement).closest<HTMLElement>('button');
   if (!el) return;
   const d = el.dataset;
@@ -630,6 +751,25 @@ screens.addEventListener('click', (e) => {
     else state.settings.bots = on;
     return render();
   }
+  if (d.vchan) {
+    voice.setChannel(d.vchan as 'team' | 'near');
+    return render();
+  }
+  if (d.mode) {
+    state.mode = d.mode as Mode;
+    state.error = '';
+    if (state.mode === 'friends' && state.joinCode) state.friendsTab = 'join';
+    return render();
+  }
+  if (d.ftab) {
+    state.friendsTab = d.ftab as 'create' | 'join';
+    state.error = '';
+    return render();
+  }
+  if (d.ktab) {
+    state.kiteTab = d.ktab as KiteTab;
+    return render();
+  }
   if (d.level) {
     state.level = d.level as BotLevel;
     return render();
@@ -653,6 +793,12 @@ game.onInput = (input) => {
 };
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.mode) {
+    state.mode = null;
+    state.error = '';
+    render();
+    return;
+  }
   if (e.key === 'Escape' && state.step === 'game') {
     state.menuOpen = !state.menuOpen;
     render();
@@ -844,7 +990,8 @@ window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
   if (target.closest('input, textarea, button, select')) return;
   if (!screens.classList.contains('open')) return;
-  const buttons = screens.querySelectorAll<HTMLButtonElement>('.panel > .row-between .primary:not([disabled]), .panel > .row-end .primary:not([disabled])');
+  const scope = screens.querySelector('.modal') ?? screens;
+  const buttons = scope.querySelectorAll<HTMLButtonElement>('.panel-foot .primary:not([disabled])');
   const main = buttons[buttons.length - 1];
   if (!main) return;
   e.preventDefault();
