@@ -157,8 +157,38 @@ function shell(inner: string, wide = false) {
   return `<div class="panel${wide ? ' wide' : ''}${enter ? ' enter' : ''}">${langToggle()}${inner}</div>`;
 }
 
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+const INSTALL_HIDE_KEY = 'installHidden';
+let installEvent: InstallPromptEvent | null = null;
+let iosHelpOpen = false;
+const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canInstall = () => !standalone() && !localStorage.getItem(INSTALL_HIDE_KEY) && (installEvent !== null || isIOS);
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e as InstallPromptEvent;
+  if (state.step === 'place' || state.step === 'name') render();
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  render();
+});
+
+function installBar() {
+  if (!canInstall()) return '';
+  return `<div class="install-bar"><span>📲</span><p><b>${t('install')}</b>${t('installNote')}</p><button class="primary" data-act="install">${t('install')}</button><button class="install-x" data-act="installHide" aria-label="close">✕</button></div>`;
+}
+
+function iosHelp() {
+  if (!iosHelpOpen) return '';
+  return `<div class="ios-help"><div class="ios-card"><h3>📲 ${t('iosTitle')}</h3><ol><li>${t('iosStep1')}</li><li>${t('iosStep2')}</li><li>${t('iosStep3')}</li></ol><p class="note">${t('iosSafari')}</p><button class="primary full" data-act="iosClose">${t('gotIt')}</button></div></div>`;
+}
+
 function brand() {
-  return `<div class="brand"><span class="brand-kite">🪁</span><div><h1>Laythargone</h1><p>${t('tagline')}</p></div></div>`;
+  return `<div class="brand"><span class="brand-kite">🪁</span><div><h1>Laythargone</h1><p>${t('tagline')}</p></div></div>${installBar()}`;
 }
 
 function placeWeather(l: LocationDef) {
@@ -375,7 +405,7 @@ function render() {
       break;
   }
   if (screens.contains(voiceEl)) document.body.append(voiceEl);
-  screens.innerHTML = html;
+  screens.innerHTML = html + iosHelp();
   screens.className = html ? 'open' : '';
   const slot = screens.querySelector('.voice-slot');
   if (slot) slot.append(voiceEl);
@@ -414,6 +444,26 @@ function settings(): RoomSettings {
 
 function act(action: string) {
   switch (action) {
+    case 'install':
+      if (installEvent) {
+        const ev = installEvent;
+        void ev.prompt().then(() => ev.userChoice).then(() => {
+          installEvent = null;
+          render();
+        });
+      } else if (isIOS) {
+        iosHelpOpen = true;
+        render();
+      }
+      break;
+    case 'installHide':
+      localStorage.setItem(INSTALL_HIDE_KEY, '1');
+      render();
+      break;
+    case 'iosClose':
+      iosHelpOpen = false;
+      render();
+      break;
     case 'lang':
       setLang(getLang() === 'en' ? 'my' : 'en');
       render();
