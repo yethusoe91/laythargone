@@ -35,6 +35,7 @@ export class Voice {
   status: VoiceStatus;
   talking = false;
   channel: VoiceChannel = 'team';
+  private inMatch = false;
   readonly speaking = new Set<string>();
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
@@ -151,7 +152,16 @@ export class Voice {
     }
   }
 
+  get teamless(): boolean {
+    const mine = this.hooks.teamOf(this.hooks.me());
+    return ![...this.peers.keys()].some((id) => this.hooks.teamOf(id) === mine);
+  }
+
   updateGains(inMatch: boolean): void {
+    if (inMatch !== this.inMatch) {
+      this.inMatch = inMatch;
+      if (this.talking) this.applySenders();
+    }
     if (!this.ctx) return;
     const me = this.hooks.me();
     const myPos = this.hooks.positionOf(me);
@@ -167,7 +177,7 @@ export class Voice {
   }
 
   private allowed(id: string): boolean {
-    if (this.channel === 'near') return true;
+    if (!this.inMatch || this.channel === 'near' || this.teamless) return true;
     return this.hooks.teamOf(id) === this.hooks.teamOf(this.hooks.me());
   }
 
@@ -200,6 +210,7 @@ export class Voice {
       if (pc.connectionState === 'failed') this.closePeer(id);
     };
     this.peers.set(id, peer);
+    this.peersChanged();
     return peer;
   }
 
@@ -253,5 +264,11 @@ export class Voice {
     peer.gain?.disconnect();
     peer.audio.srcObject = null;
     this.peers.delete(id);
+    this.peersChanged();
+  }
+
+  private peersChanged(): void {
+    if (this.talking) this.applySenders();
+    this.hooks.onChange();
   }
 }

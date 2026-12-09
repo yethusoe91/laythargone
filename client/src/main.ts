@@ -667,6 +667,7 @@ function renderVoice(force = false) {
   voiceEl.querySelector('[data-v="ptt"]')?.classList.toggle('active', voice.talking);
   voiceEl.querySelector('.voice-hint b')?.replaceChildren(voice.talking ? t('voiceLive') : matchMedia('(pointer: coarse)').matches ? t('voiceHoldTouch') : t('voiceHold'));
   voiceEl.querySelector('[data-v="team"]')?.classList.toggle('sel', voice.channel === 'team');
+  voiceEl.querySelector('[data-v="team"] span')?.replaceChildren(t(voice.teamless ? 'voiceAll' : 'voiceTeam'));
   voiceEl.querySelector('[data-v="near"]')?.classList.toggle('sel', voice.channel === 'near');
   const names = [...voice.speaking].map((id) => state.room?.players.find((p) => p.id === id)?.name).filter(Boolean);
   const speakingEl = voiceEl.querySelector('.voice-speaking');

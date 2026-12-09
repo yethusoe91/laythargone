@@ -86,6 +86,7 @@ const dict = {
   voiceLive: ['Talking…', 'ပြောနေသည်…'],
   voiceTeam: ['Team radio', 'အသင်းရေဒီယို'],
   voiceNear: ['Nearby', 'အနီးနားက'],
+  voiceAll: ['Everyone', 'အားလုံး'],
   voiceBlocked: ['Mic blocked. Allow the microphone for this site, then try again.', 'မိုက်ပိတ်ထားသည်။ ဒီဆိုက်အတွက် မိုက်ခွင့်ပြုပြီး ထပ်ကြိုးစားပါ။'],
   voiceNeedsHttps: ['Voice chat needs the secure link:', 'အသံစကားပြောရန် လုံခြုံသောလင့်ကို ဖွင့်ပါ:'],
   voiceOff: ['Leave voice', 'အသံမှ ထွက်မည်'],
