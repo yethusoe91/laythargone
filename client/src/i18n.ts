@@ -123,6 +123,7 @@ const dict = {
   coach3t: ['Hold <b>လွှတ် LET OUT</b> to give more line', '<b>လွှတ်</b> ကို ဖိပြီး ကြိုးလျှော့ပါ'],
   rotate: ['Turn your phone sideways for a wider view', 'ဖုန်းကို အလျားလိုက် လှည့်ရင် ပိုကျယ်ကျယ် မြင်ရမယ်'],
   graphics: ['Graphics', 'ရုပ်ထွက်'],
+  stats: ['Show speed stats', 'အမြန်နှုန်း ပြမည်'],
   gfxAuto: ['Auto', 'အလိုအလျောက်'],
   gfxHigh: ['Sharp', 'ကြည်'],
   gfxLow: ['Smooth (older phones)', 'ချောမွေ့ (ဖုန်းအဟောင်း)'],

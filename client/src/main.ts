@@ -400,6 +400,7 @@ function renderMenu() {
   return `<div class="panel menu">${langToggle()}<h2>${t('menu')}</h2>${switchRow()}
     <div class="help-list"><b>${t('controls')}</b><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></div>
     <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
+    <div class="chips"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button></div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button><button class="primary" data-act="resume">${t('resume')}</button></div></div>`;
 }
 
@@ -553,6 +554,10 @@ function act(action: string) {
     case 'start':
       net.send({ t: 'start' });
       break;
+    case 'stats':
+      setStats(!statsOn);
+      render();
+      break;
     case 'editKite':
       state.editingKite = true;
       state.kiteBefore = state.kite;
@@ -691,6 +696,9 @@ net.on((msg) => {
       } else if (state.step === 'lobby') render();
       break;
     }
+    case 'pong':
+      if (pingSentAt) pingMs = Math.round(performance.now() - pingSentAt);
+      break;
     case 'snap':
       if (msg.board) state.board = msg.board;
       game.applySnapshot(msg);
@@ -733,6 +741,7 @@ setInterval(() => {
   if (session) session.at = Date.now();
   if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   if (net.open) {
+    pingSentAt = performance.now();
     net.sendNow({ t: 'ping' });
     if (performance.now() - net.lastMessageAt > WATCHDOG_MS) net.drop();
   }
@@ -855,3 +864,36 @@ render();
 if ('serviceWorker' in navigator && import.meta.env.PROD && window.isSecureContext && location.hostname !== 'localhost') {
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
 }
+
+let pingSentAt = 0;
+let pingMs = 0;
+let statsOn = params.has('stats') || params.has('debug') || localStorage.getItem('stats') === '1';
+let statsTimer = 0;
+const statsEl = document.createElement('div');
+statsEl.id = 'stats';
+document.body.append(statsEl);
+
+function setStats(on: boolean) {
+  statsOn = on;
+  localStorage.setItem('stats', on ? '1' : '0');
+  clearInterval(statsTimer);
+  statsEl.hidden = !on;
+  if (!on) return;
+  let last = performance.now();
+  let lastBytes = net.bytesIn;
+  game.perf.frames = 0;
+  game.perf.worstMs = 0;
+  statsTimer = window.setInterval(() => {
+    const now = performance.now();
+    const secs = (now - last) / 1000;
+    const fps = Math.round(game.perf.frames / secs);
+    const info = game.renderer.info.render;
+    const kbs = (net.bytesIn - lastBytes) / 1024 / secs;
+    statsEl.textContent = `${fps} fps · worst ${Math.round(game.perf.worstMs)} ms · ${info.calls} draws · ${Math.round(info.triangles / 1000)}k tris · ${game.renderer.getPixelRatio()}x ${game.gfx}${game.lowMode ? '→smooth' : ''} · ↓ ${kbs.toFixed(1)} KB/s${pingMs ? ` · ping ${pingMs} ms` : ''}`;
+    game.perf.frames = 0;
+    game.perf.worstMs = 0;
+    last = now;
+    lastBytes = net.bytesIn;
+  }, 1000);
+}
+setStats(statsOn);

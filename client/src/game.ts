@@ -215,7 +215,7 @@ export class Game {
   onInput: ((input: PlayerInput) => void) | null = null;
   onState: ((state: ReportedKite & { life: number }) => void) | null = null;
   inputEnabled = true;
-  private renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 3000);
   private world = new THREE.Group();
@@ -817,9 +817,17 @@ export class Game {
     this.onState?.({ life: this.predLife, phi: p.phi, theta: p.theta, len: p.len, heading: p.heading, pulling: p.pulling, letOut: p.lettingOut });
   }
 
+  readonly perf = { frames: 0, worstMs: 0 };
+
+  get lowMode(): boolean {
+    return this.low;
+  }
+
   private frame() {
     const now = performance.now();
     const time = now / 1000;
+    this.perf.frames++;
+    this.perf.worstMs = Math.max(this.perf.worstMs, now - this.lastFrame);
     const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     this.watchFps(now);
