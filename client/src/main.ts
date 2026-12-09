@@ -52,6 +52,8 @@ const state = {
   kite: sanitizeKite(JSON.parse(localStorage.getItem('kite') || 'null') ?? DEFAULT_KITE),
   joinCode: (params.get('room') || '').toUpperCase(),
   team: undefined as Team | undefined,
+  editingKite: false,
+  kiteBefore: null as KiteConfig | null,
   level: (BOT_LEVELS.find((l) => l === localStorage.getItem('level')) ?? 'normal') as BotLevel,
   settings: { ...DEFAULT_ROOM },
   room: null as RoomInfo | null,
@@ -241,7 +243,11 @@ function renderKite() {
         <div class="string-stats"><span>💪 ${t('strength')} <b>${'●'.repeat(k.strength)}${'○'.repeat(5 - k.strength)}</b></span><span>🧵 ${t('maxLine')} <b>${stats.maxLine} m</b></span></div>
       </div>
     </div>
-    <div class="row-between"><button data-act="toName">← ${t('back')}</button>${state.joinCode ? `<button class="primary" data-act="join">${t('joinCode', { code: esc(state.joinCode) })} →</button>` : `<button class="primary" data-act="toPlay">${t('play')} →</button>`}</div>`, true);
+    ${state.editingKite ? `<div class="row-between"><button data-act="kiteCancel">← ${t('back')}</button><button class="primary" data-act="kiteSave">${t('kiteSave')} ✓</button></div>` : `<div class="row-between"><button data-act="toName">← ${t('back')}</button>${state.joinCode ? `<button class="primary" data-act="join">${t('joinCode', { code: esc(state.joinCode) })} →</button>` : `<button class="primary" data-act="toPlay">${t('play')} →</button>`}</div>`}`, true);
+}
+
+function roomStep(): Step {
+  return state.room?.phase === 'ended' ? 'end' : state.room?.phase === 'playing' ? 'game' : 'lobby';
 }
 
 function optionRow(name: keyof typeof state.settings, values: number[], fmt: (v: number) => string) {
@@ -347,7 +353,7 @@ function renderLobby() {
     <p class="note lobby-rule">${t(room.settings.bots ? 'botsFill' : 'botsOff')}${canStart(room) ? '' : ` <b>${t('needBothTeams')}</b>`}</p>
     <div class="lobby-tools">${isHost ? botsPicker(room.settings.bots) : ''}<div class="voice-slot"></div></div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button>
-      <div class="row-gap"><button data-act="switch">⇄ ${t('switchTeam')}</button>
+      <div class="row-gap"><button data-act="editKite">🪁 ${t('changeKite')}</button><button data-act="switch">⇄ ${t('switchTeam')}</button>
       ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
 }
 
@@ -368,7 +374,8 @@ function renderEnd() {
     <div class="teams">${col('blue')}${col('red')}</div>
     <div class="voice-slot"></div>
     <div class="row-between"><button data-act="leave">${t('leave')}</button>
-    ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`, true);
+    <div class="row-gap"><button data-act="editKite">🪁 ${t('changeKite')}</button>
+    ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div></div>`, true);
 }
 
 function canSwitchNow(room: RoomInfo): boolean {
@@ -546,6 +553,24 @@ function act(action: string) {
     case 'start':
       net.send({ t: 'start' });
       break;
+    case 'editKite':
+      state.editingKite = true;
+      state.kiteBefore = state.kite;
+      go('kite');
+      break;
+    case 'kiteSave':
+      net.send({ t: 'kite', kite: state.kite });
+      state.editingKite = false;
+      go(roomStep());
+      break;
+    case 'kiteCancel':
+      state.editingKite = false;
+      if (state.kiteBefore) {
+        state.kite = state.kiteBefore;
+        localStorage.setItem('kite', JSON.stringify(state.kite));
+      }
+      go(roomStep());
+      break;
     case 'rematch':
       net.send({ t: 'rematch' });
       break;
@@ -655,7 +680,9 @@ net.on((msg) => {
       if (!state.me) break;
       game.enterRoom(msg.room, state.me);
       const phase = msg.room.phase;
+      if (phase !== 'playing' && state.editingKite) break;
       if (phase === 'playing') {
+        state.editingKite = false;
         if (state.step !== 'game') go('game');
       } else if (phase === 'ended') {
         go('end');

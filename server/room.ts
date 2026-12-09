@@ -167,6 +167,14 @@ export class Room {
     this.dirty = true;
   }
 
+  setKite(id: string, kite: KiteConfig): void {
+    const p = this.players.get(id);
+    if (!p || p.bot || this.phase === 'playing') return;
+    p.kiteConfig = sanitizeKite(kite);
+    Object.assign(p, stringStats(p.kiteConfig.strength));
+    this.dirty = true;
+  }
+
   canSwitch(id: string): boolean {
     const p = this.players.get(id);
     if (!p || p.bot || this.settings.practice || this.settings.solo || this.phase === 'ended') return false;

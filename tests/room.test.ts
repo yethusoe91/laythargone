@@ -306,3 +306,29 @@ describe('switching team during a match', () => {
     expect(count(room, 'red')).toBe(2);
   });
 });
+
+describe('changing kite between matches', () => {
+  const kite = { shape: 'lotus', pattern: 'peacock', primary: '#1565ff', secondary: '#ffd400', accent: '#ff3d2e', strength: 5 } as const;
+  it('updates the kite and its string in the lobby', () => {
+    const room = new Room('KT1', sanitizeSettings({ bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE);
+    const before = room.players.get('h1')!.maxLine;
+    room.setKite('h1', kite);
+    const p = room.players.get('h1')!;
+    expect(p.kiteConfig).toMatchObject({ shape: 'lotus', pattern: 'peacock' });
+    expect(p.maxLine).not.toBe(before);
+  });
+  it('ignores changes during a match', () => {
+    const room = new Room('KT2', sanitizeSettings({ bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE);
+    room.start('h1');
+    room.setKite('h1', kite);
+    expect(room.players.get('h1')!.kiteConfig.shape).toBe(DEFAULT_KITE.shape);
+  });
+  it('cleans bad input', () => {
+    const room = new Room('KT3', sanitizeSettings({ bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE);
+    room.setKite('h1', { ...kite, shape: 'rocket' as never, primary: 'red' });
+    expect(room.players.get('h1')!.kiteConfig).toMatchObject({ shape: DEFAULT_KITE.shape, primary: DEFAULT_KITE.primary });
+  });
+});

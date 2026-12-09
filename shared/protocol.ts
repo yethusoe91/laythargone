@@ -92,6 +92,7 @@ export type ClientMsg =
   | { t: 'input'; steer: number; pull: boolean; letOut: boolean }
   | { t: 'state'; life: number; phi: number; theta: number; len: number; heading: number; pulling: boolean; letOut: boolean }
   | { t: 'switch' }
+  | { t: 'kite'; kite: KiteConfig }
   | { t: 'bots'; on: boolean }
   | { t: 'start' }
   | { t: 'rematch' }

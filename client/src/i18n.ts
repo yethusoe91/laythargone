@@ -32,6 +32,8 @@ const dict = {
   copy: ['Copy link', 'လင့်ကူးမည်'],
   copied: ['Copied!', 'ကူးပြီး!'],
   switchTeam: ['Switch team', 'အသင်းပြောင်းမည်'],
+  changeKite: ['Change kite', 'စွန်ပြောင်းမည်'],
+  kiteSave: ['Use this kite', 'ဒီစွန်ကို သုံးမယ်'],
   switchTo: ['Switch to {team}', '{team} ဘက် ပြောင်းမည်'],
   switchBlocked: ['That team is full, or your team would be left empty.', 'ဟိုအသင်း ပြည့်နေသည် (သို့) ကိုယ့်အသင်းမှာ လူမကျန်တော့ပါ။'],
   start: ['Start match', 'ပွဲစမည်'],

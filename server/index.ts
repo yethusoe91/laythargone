@@ -236,6 +236,9 @@ function onConnection(ws: WebSocket) {
       case 'switch':
         room?.switchTeam(id);
         break;
+      case 'kite':
+        room?.setKite(id, msg.kite);
+        break;
       case 'bots':
         room?.setBots(id, msg.on);
         break;
