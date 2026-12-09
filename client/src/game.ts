@@ -392,6 +392,7 @@ export class Game {
       const v = this.visuals.get(p.id);
       if (v && JSON.stringify(v.info.kite) === JSON.stringify(p.kite) && v.info.team === p.team) {
         v.info = p;
+        v.tag.classList.toggle('away', p.away);
         if (v.flyer) v.flyer.position.set(p.anchor.x, p.anchor.y - 1.3, p.anchor.z);
         continue;
       }
@@ -460,7 +461,7 @@ export class Game {
     flyer.position.set(p.anchor.x, p.anchor.y - 1.3, p.anchor.z);
     this.world.add(flyer);
     const tag = document.createElement('div');
-    tag.className = `tag ${p.team}${mine ? ' me' : ''}`;
+    tag.className = `tag ${p.team}${mine ? ' me' : ''}${p.away ? ' away' : ''}`;
     tag.innerHTML = `<span><i style="background:${TEAM_COLORS[p.team]}"></i></span><div class="bar"><b></b></div>`;
     tag.querySelector('span')!.append(mine ? t('you') : p.name);
     this.tagLayer.append(tag);

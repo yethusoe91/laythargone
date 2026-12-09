@@ -18,6 +18,8 @@ const DIST = join(ROOT, 'dist');
 const CERT_DIR = join(ROOT, '.cert');
 const PROD = process.env.NODE_ENV === 'production';
 const MAX_RTC_BYTES = 20_000;
+const AWAY_GRACE_MS = 30_000;
+const HEARTBEAT_MS = 5_000;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -81,6 +83,9 @@ function handle(req: IncomingMessage, res: ServerResponse) {
 const rooms = new Map<string, Room>();
 const sockets = new Map<string, WebSocket>();
 const playerRoom = new Map<string, Room>();
+const tokens = new Map<string, string>();
+const awayTimers = new Map<string, NodeJS.Timeout>();
+const alive = new WeakMap<WebSocket, boolean>();
 
 function sendTo(ws: WebSocket | undefined, msg: ServerMsg) {
   if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -108,7 +113,14 @@ function leaveVoice(id: string, room: Room) {
   broadcast(room, { t: 'voice-leave', id }, id, room.voice);
 }
 
+function clearAway(id: string) {
+  clearTimeout(awayTimers.get(id));
+  awayTimers.delete(id);
+}
+
 function leave(id: string) {
+  clearAway(id);
+  tokens.delete(id);
   const room = playerRoom.get(id);
   if (!room) return;
   leaveVoice(id, room);
@@ -117,9 +129,34 @@ function leave(id: string) {
   if (room.humans.length === 0) rooms.delete(room.code);
 }
 
+function goAway(id: string) {
+  const room = playerRoom.get(id);
+  if (!room || !room.setAway(id, true)) return leave(id);
+  leaveVoice(id, room);
+  clearAway(id);
+  awayTimers.set(
+    id,
+    setTimeout(() => {
+      awayTimers.delete(id);
+      if (!sockets.has(id)) leave(id);
+    }, AWAY_GRACE_MS),
+  );
+}
+
+function welcome(ws: WebSocket, id: string, room: Room) {
+  let token = tokens.get(id);
+  if (!token) {
+    token = randomUUID();
+    tokens.set(id, token);
+  }
+  sendTo(ws, { t: 'joined', you: id, code: room.code, token });
+}
+
 function onConnection(ws: WebSocket) {
-  const id = randomUUID().slice(0, 8);
+  let id = randomUUID().slice(0, 8);
   sockets.set(id, ws);
+  alive.set(ws, true);
+  ws.on('pong', () => alive.set(ws, true));
 
   ws.on('message', (raw) => {
     let msg: ClientMsg;
@@ -139,7 +176,7 @@ function onConnection(ws: WebSocket) {
         rooms.set(code, created);
         created.addHuman(id, msg.name, msg.kite, msg.team);
         playerRoom.set(id, created);
-        sendTo(ws, { t: 'joined', you: id, code });
+        welcome(ws, id, created);
         break;
       }
       case 'join': {
@@ -148,9 +185,33 @@ function onConnection(ws: WebSocket) {
         leave(id);
         if (!target.addHuman(id, msg.name, msg.kite, msg.team)) return sendTo(ws, { t: 'error', message: 'Room is full' });
         playerRoom.set(id, target);
-        sendTo(ws, { t: 'joined', you: id, code: target.code });
+        welcome(ws, id, target);
         break;
       }
+      case 'resume': {
+        const target = rooms.get(String(msg.code ?? '').toUpperCase());
+        const oldId = String(msg.id ?? '');
+        const p = target?.players.get(oldId);
+        if (!target || !p || p.bot || playerRoom.get(oldId) !== target || tokens.get(oldId) !== msg.token) {
+          sendTo(ws, { t: 'resume-failed' });
+          break;
+        }
+        if (oldId !== id) {
+          leave(id);
+          sockets.delete(id);
+          const stale = sockets.get(oldId);
+          id = oldId;
+          sockets.set(id, ws);
+          if (stale && stale !== ws) stale.terminate();
+        }
+        clearAway(id);
+        target.setAway(id, false);
+        welcome(ws, id, target);
+        break;
+      }
+      case 'ping':
+        sendTo(ws, { t: 'pong' });
+        break;
       case 'input':
         room?.setInput(id, msg);
         break;
@@ -192,17 +253,35 @@ function onConnection(ws: WebSocket) {
   });
 
   ws.on('close', () => {
-    leave(id);
+    if (sockets.get(id) !== ws) return;
     sockets.delete(id);
+    goAway(id);
   });
 }
 
 const server = createServer(handle);
-new WebSocketServer({ server, path: '/ws' }).on('connection', onConnection);
+const wss = new WebSocketServer({ server, path: '/ws' });
+wss.on('connection', onConnection);
+heartbeat(wss);
 let httpsServer: ReturnType<typeof createHttpsServer> | null = null;
 if (cert) {
   httpsServer = createHttpsServer(cert, handle);
-  new WebSocketServer({ server: httpsServer, path: '/ws' }).on('connection', onConnection);
+  const wssTls = new WebSocketServer({ server: httpsServer, path: '/ws' });
+  wssTls.on('connection', onConnection);
+  heartbeat(wssTls);
+}
+
+function heartbeat(wss: WebSocketServer) {
+  setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!alive.get(ws)) {
+        ws.terminate();
+        continue;
+      }
+      alive.set(ws, false);
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
 }
 
 let last = performance.now();

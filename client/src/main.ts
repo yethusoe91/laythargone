@@ -55,7 +55,85 @@ const state = {
   board: [] as ScoreLine[],
   menuOpen: false,
   error: '',
+  reconnecting: false,
 };
+
+interface Session {
+  code: string;
+  id: string;
+  token: string;
+  at: number;
+}
+
+const SESSION_KEY = 'session';
+const RESUME_WINDOW_MS = 30_000;
+const WATCHDOG_MS = 6_000;
+let session: Session | null = null;
+let resumeUntil = 0;
+let resumeTimer = 0;
+let voiceWasOn = false;
+
+function saveSession(s: Session | null) {
+  session = s;
+  if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+function storedSession(): Session | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') as Session | null;
+    return s && Date.now() - s.at < RESUME_WINDOW_MS ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+const reconnectEl = document.createElement('div');
+reconnectEl.className = 'reconnect';
+reconnectEl.hidden = true;
+document.body.append(reconnectEl);
+
+function showReconnecting(on: boolean) {
+  state.reconnecting = on;
+  reconnectEl.hidden = !on;
+  if (on) reconnectEl.innerHTML = `<div class="spinner"></div><b>${t('reconnecting')}</b><span>${t('reconnectingSub')}</span>`;
+}
+
+function giveUp() {
+  clearTimeout(resumeTimer);
+  resumeUntil = 0;
+  showReconnecting(false);
+  saveSession(null);
+  voiceWasOn = false;
+  if (state.room) {
+    state.room = null;
+    game.leaveRoom();
+    game.setLocation(findLocation(state.locationId), []);
+    history.replaceState(null, '', location.pathname);
+    state.joinCode = '';
+    state.menuOpen = false;
+    state.error = t('roomGone');
+    state.step = 'play';
+    render();
+    state.error = '';
+  }
+}
+
+function tryResume() {
+  clearTimeout(resumeTimer);
+  if (!session) return giveUp();
+  if (Date.now() > resumeUntil) return giveUp();
+  if (net.open) net.sendNow({ t: 'resume', code: session.code, id: session.id, token: session.token });
+  else net.connect();
+  resumeTimer = window.setTimeout(tryResume, 2000);
+}
+
+function startResume() {
+  if (!session) return;
+  if (!resumeUntil) resumeUntil = Date.now() + RESUME_WINDOW_MS;
+  if (state.room) showReconnecting(true);
+  tryResume();
+}
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -369,6 +447,8 @@ function act(action: string) {
       render();
       break;
     case 'leave':
+      saveSession(null);
+      voiceWasOn = false;
       voice.disable();
       net.send({ t: 'leave' });
       state.room = null;
@@ -414,11 +494,11 @@ game.hud.onMenu = () => {
   render();
 };
 game.onState = (s) => {
-  if (state.step === 'game') net.send({ t: 'state', ...s });
+  if (state.step === 'game') net.sendNow({ t: 'state', ...s });
 };
 game.onInput = (input) => {
-  if (state.step === 'game' && !state.menuOpen) net.send({ t: 'input', ...input });
-  else if (state.step === 'game') net.send({ t: 'input', steer: 0, pull: false, letOut: false });
+  if (state.step === 'game' && !state.menuOpen) net.sendNow({ t: 'input', ...input });
+  else if (state.step === 'game') net.sendNow({ t: 'input', steer: 0, pull: false, letOut: false });
 };
 
 window.addEventListener('keydown', (e) => {
@@ -433,7 +513,19 @@ net.on((msg) => {
   switch (msg.t) {
     case 'joined':
       state.me = msg.you;
+      saveSession({ code: msg.code, id: msg.you, token: msg.token, at: Date.now() });
       history.replaceState(null, '', `?room=${msg.code}`);
+      if (resumeUntil) {
+        clearTimeout(resumeTimer);
+        resumeUntil = 0;
+        showReconnecting(false);
+        if (voiceWasOn) void voice.enable();
+        voiceWasOn = false;
+      }
+      break;
+    case 'resume-failed':
+      if (state.room || resumeUntil) giveUp();
+      else saveSession(null);
       break;
     case 'room': {
       const prevPhase = state.room?.phase;
@@ -468,7 +560,12 @@ net.on((msg) => {
 });
 
 net.onClose = () => {
+  if (voice.status === 'on') voiceWasOn = true;
   voice.disable();
+  if (state.room && session) {
+    startResume();
+    return;
+  }
   if (state.room) {
     state.room = null;
     game.leaveRoom();
@@ -478,6 +575,34 @@ net.onClose = () => {
     state.error = '';
   }
 };
+
+net.onOpen = () => {
+  if (resumeUntil && session) net.sendNow({ t: 'resume', code: session.code, id: session.id, token: session.token });
+};
+
+setInterval(() => {
+  if (!state.room || state.reconnecting) return;
+  if (session) session.at = Date.now();
+  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  if (net.open) {
+    net.sendNow({ t: 'ping' });
+    if (performance.now() - net.lastMessageAt > WATCHDOG_MS) net.drop();
+  }
+}, 2000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.room) return;
+  if (!net.open || performance.now() - net.lastMessageAt > WATCHDOG_MS) net.drop();
+});
+
+{
+  const stored = storedSession();
+  if (stored && (!state.joinCode || stored.code === state.joinCode)) {
+    session = stored;
+    resumeUntil = Date.now() + 8000;
+    tryResume();
+  }
+}
 
 let voiceKey = '';
 function renderVoice(force = false) {
@@ -552,7 +677,7 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => voice.setTalking(false));
 setInterval(() => voice.updateGains(state.step === 'game'), 100);
-if (params.has('debug')) Object.assign(window, { game, voice, sfx });
+if (params.has('debug')) Object.assign(window, { game, voice, sfx, net });
 
 
 if (state.joinCode) {

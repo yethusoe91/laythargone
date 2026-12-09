@@ -108,7 +108,7 @@ export class Hud {
           .sort((a, b) => (byId.get(b.id)?.cuts ?? 0) - (byId.get(a.id)?.cuts ?? 0) || (byId.get(b.id)?.points ?? 0) - (byId.get(a.id)?.points ?? 0))
           .map((p) => {
             const mine = p.id === this.me;
-            return `<div class="r ${team}${mine ? ' me' : ''}"><span class="nm">${mine ? t('you') : esc(p.name)}</span><b>${byId.get(p.id)?.cuts ?? 0}</b></div>`;
+            return `<div class="r ${team}${mine ? ' me' : ''}${p.away ? ' away' : ''}"><span class="nm">${mine ? t('you') : esc(p.name)}</span><b>${byId.get(p.id)?.cuts ?? 0}</b></div>`;
           })
           .join(''),
       )

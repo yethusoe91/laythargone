@@ -145,3 +145,23 @@ describe('client-driven kites', () => {
     expect(me.kite.phi).not.toBeCloseTo(k.phi + 0.01, 4);
   });
 });
+
+describe('away players', () => {
+  it('lets a bot fly an away player and hands control back', () => {
+    const sent: ServerMsg[] = [];
+    const room = new Room('AWY', sanitizeSettings({ teamSize: 2 }), (_to, m) => sent.push(m));
+    room.addHuman('a', 'Aye', DEFAULT_KITE);
+    room.start('a');
+    const me = room.players.get('a')!;
+    expect(room.setAway('a', true)).toBe(true);
+    expect(me.memory).toBeDefined();
+    const before = { ...me.kite };
+    for (let i = 0; i < 60; i++) room.tick(0.05);
+    expect(me.kite.phi !== before.phi || me.kite.theta !== before.theta).toBe(true);
+    expect(room.info().players.find((p) => p.id === 'a')!.away).toBe(true);
+    room.setAway('a', false);
+    expect(me.memory).toBeUndefined();
+    expect(room.info().players.find((p) => p.id === 'a')!.away).toBe(false);
+    expect(room.players.has('a')).toBe(true);
+  });
+});

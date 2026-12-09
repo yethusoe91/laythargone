@@ -21,6 +21,7 @@ export interface PlayerInfo {
   bot: boolean;
   anchor: Vec3;
   maxLine: number;
+  away: boolean;
 }
 
 export interface ScoreLine {
@@ -83,12 +84,16 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'rematch' }
   | { t: 'leave' }
+  | { t: 'resume'; code: string; id: string; token: string }
+  | { t: 'ping' }
   | { t: 'voice'; on: boolean }
   | { t: 'rtc'; to: string; data: unknown }
   | { t: 'talk'; on: boolean; channel: VoiceChannel };
 
 export type ServerMsg =
-  | { t: 'joined'; you: string; code: string }
+  | { t: 'joined'; you: string; code: string; token: string }
+  | { t: 'resume-failed' }
+  | { t: 'pong' }
   | { t: 'room'; room: RoomInfo }
   | Snapshot
   | CutMsg

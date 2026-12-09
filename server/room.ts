@@ -49,6 +49,7 @@ export interface RoomPlayer extends SimPlayer {
   dummy?: boolean;
   life: number;
   reportedAt: number;
+  away: boolean;
 }
 
 export function makeCode(rng: () => number = Math.random): string {
@@ -137,6 +138,17 @@ export class Room {
     this.layout();
   }
 
+  setAway(id: string, away: boolean): boolean {
+    const p = this.players.get(id);
+    if (!p || p.bot) return false;
+    p.away = away;
+    p.memory = away ? { nextThink: 0, input: { steer: 0, pull: false, letOut: false }, skill: 0.6 } : undefined;
+    p.input = { steer: 0, pull: false, letOut: false };
+    p.reportedAt = -1;
+    this.dirty = true;
+    return true;
+  }
+
   setState(id: string, r: ReportedKite & { life: number }): void {
     const p = this.players.get(id);
     if (!p || p.bot || this.phase !== 'playing' || r.life !== p.life) return;
@@ -195,8 +207,8 @@ export class Room {
         continue;
       }
       if (p.dummy) continue;
-      if (!p.bot && p.reportedAt >= 0 && this.time - p.reportedAt < CLIENT_STATE_TIMEOUT) continue;
-      const input = p.bot && p.memory ? botThink(p, all, this.time, p.memory, this.rng) : p.input;
+      if (!p.bot && !p.away && p.reportedAt >= 0 && this.time - p.reportedAt < CLIENT_STATE_TIMEOUT) continue;
+      const input = (p.bot || p.away) && p.memory ? botThink(p, all, this.time, p.memory, this.rng) : p.input;
       stepKite(p.kite, input, dt, this.wind, p.maxLine);
     }
 
@@ -269,7 +281,7 @@ export class Room {
   info(): RoomInfo {
     const players: PlayerInfo[] = [...this.players.values()]
       .sort((a, b) => a.joinOrder - b.joinOrder)
-      .map((p) => ({ id: p.id, name: p.name, team: p.team, kite: p.kiteConfig, bot: p.bot, anchor: p.anchor, maxLine: p.maxLine }));
+      .map((p) => ({ id: p.id, name: p.name, team: p.team, kite: p.kiteConfig, bot: p.bot, anchor: p.anchor, maxLine: p.maxLine, away: p.away }));
     return { code: this.code, hostId: this.hostId, phase: this.phase, settings: this.settings, players, winner: this.winner };
   }
 
@@ -299,6 +311,7 @@ export class Room {
       joinOrder: this.seq++,
       life: 0,
       reportedAt: -1,
+      away: false,
       memory: bot ? { nextThink: 0, input: { steer: 0, pull: false, letOut: false }, skill: 0.55 + this.rng() * 0.35 } : undefined,
     };
   }
