@@ -194,6 +194,92 @@ function paintPattern(ctx: CanvasRenderingContext2D, k: KiteConfig) {
       break;
     case 'solid':
       break;
+    case 'checker': {
+      const n = 6;
+      const size = (2 * E) / n;
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          ctx.fillStyle = (i + j) % 2 ? S : P;
+          ctx.fillRect(-E + i * size, -E + j * size, size, size);
+        }
+      break;
+    }
+    case 'zigzag': {
+      const colors = [S, A];
+      for (let band = 0; band < 5; band++) {
+        const y = 0.5 - band * 0.28;
+        const pts: Pt[] = [[-E, y]];
+        for (let i = 0; i <= 10; i++) pts.push([-E + i * 0.2, y + (i % 2 ? 0.12 : 0)]);
+        pts.push([E, y - 0.12], [-E, y - 0.12]);
+        poly(ctx, colors[band % 2], pts);
+      }
+      break;
+    }
+    case 'peacock':
+      for (const [x, y, r] of [[0, 0.3, 0.17], [-0.32, 0.08, 0.13], [0.32, 0.08, 0.13], [-0.16, -0.24, 0.11], [0.16, -0.24, 0.11]] as [number, number, number][]) {
+        circle(ctx, A, x, y, r);
+        circle(ctx, S, x, y, r * 0.7);
+        circle(ctx, '#1565ff', x, y, r * 0.42);
+        circle(ctx, INK, x, y, r * 0.2);
+      }
+      break;
+    case 'sun': {
+      ctx.fillStyle = S;
+      for (let i = 0; i < 16; i++) {
+        const a0 = (i / 16) * Math.PI * 2;
+        const a1 = a0 + Math.PI / 16;
+        poly(ctx, i % 2 ? S : A, [[0, 0.06], [Math.cos(a0) * 1.2, 0.06 + Math.sin(a0) * 1.2], [Math.cos(a1) * 1.2, 0.06 + Math.sin(a1) * 1.2]]);
+      }
+      circle(ctx, A, 0, 0.06, 0.26);
+      circle(ctx, S, 0, 0.06, 0.18);
+      break;
+    }
+    case 'stars':
+      for (const [x, y, r] of [[0, 0.3, 0.22], [-0.34, 0.02, 0.15], [0.34, 0.02, 0.15], [0, -0.26, 0.17], [-0.2, -0.52, 0.09], [0.2, -0.52, 0.09], [-0.38, 0.38, 0.09], [0.38, 0.38, 0.09]] as [number, number, number][]) {
+        poly(
+          ctx,
+          r > 0.1 ? S : A,
+          Array.from({ length: 10 }, (_, i) => {
+            const a = Math.PI / 2 + (i * Math.PI) / 5;
+            const rr = i % 2 ? r * 0.42 : r;
+            return [x + Math.cos(a) * rr, y + Math.sin(a) * rr] as Pt;
+          }),
+        );
+      }
+      break;
+    case 'waves': {
+      const colors = [S, A, PAPER_WHITE];
+      for (let band = 0; band < 6; band++) {
+        const y = 0.6 - band * 0.26;
+        ctx.fillStyle = colors[band % 3];
+        ctx.beginPath();
+        ctx.moveTo(-E, y);
+        for (let i = 0; i <= 20; i++) {
+          const x = -E + i * 0.1;
+          ctx.lineTo(x, y + Math.sin(x * 9) * 0.05);
+        }
+        ctx.lineTo(E, y - 0.13);
+        for (let i = 20; i >= 0; i--) {
+          const x = -E + i * 0.1;
+          ctx.lineTo(x, y - 0.13 + Math.sin(x * 9) * 0.05);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+    case 'halves':
+      ctx.fillStyle = S;
+      ctx.fillRect(0, -E, E, 2 * E);
+      circle(ctx, A, 0, 0.08, 0.18);
+      circle(ctx, PAPER_WHITE, 0, 0.08, 0.08);
+      break;
+    case 'sash':
+      poly(ctx, S, [[-E, 0.65], [-E, 1.35], [E, -0.65], [E, -1.35]]);
+      poly(ctx, A, [[-E, 0.88], [-E, 1.12], [E, -0.88], [E, -1.12]]);
+      circle(ctx, S, -0.34, 0.4, 0.12);
+      circle(ctx, S, 0.34, -0.4, 0.12);
+      break;
   }
 }
 
