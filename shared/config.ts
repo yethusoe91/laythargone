@@ -1,0 +1,174 @@
+export type Team = 'blue' | 'red';
+export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird' | 'delta';
+export type KitePattern = 'quarters' | 'cross' | 'moon' | 'face' | 'rays' | 'stripes' | 'spots' | 'solid';
+export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle';
+
+export interface KiteConfig {
+  shape: KiteShape;
+  primary: string;
+  secondary: string;
+  accent: string;
+  pattern: KitePattern;
+  strength: number;
+}
+
+export interface LocationDef {
+  id: string;
+  name: string;
+  nameMy: string;
+  area: string;
+  city: string;
+  lat: number;
+  lng: number;
+  scenery: Scenery;
+  skyTop: string;
+  skyHorizon: string;
+  ground: string;
+  windBase: number;
+  standHeight: number;
+  weather: string;
+  tempC: number;
+}
+
+export const LOCATIONS: LocationDef[] = [
+  {
+    id: 'pyithu',
+    name: 'Pyithu Yin Pyin',
+    nameMy: 'ပြည်သူ့ရင်ပြင်',
+    area: "People's Square, Yangon",
+    city: 'Yangon',
+    lat: 16.7979,
+    lng: 96.1497,
+    scenery: 'park',
+    skyTop: '#3f72cf',
+    skyHorizon: '#f3c9a2',
+    ground: '#5d8f3c',
+    windBase: 16,
+    standHeight: 0,
+    weather: 'Sunny',
+    tempC: 31,
+  },
+  {
+    id: 'botahtaung',
+    name: 'Botahtaung Kanar',
+    nameMy: 'ဗိုလ်တထောင် ကမ်းနား',
+    area: 'Botahtaung riverside, Yangon',
+    city: 'Yangon',
+    lat: 16.7697,
+    lng: 96.1716,
+    scenery: 'jetty',
+    skyTop: '#3a4f9e',
+    skyHorizon: '#f39a68',
+    ground: '#77706a',
+    windBase: 22,
+    standHeight: 9,
+    weather: 'Breezy',
+    tempC: 29,
+  },
+  {
+    id: 'mandalay',
+    name: 'Mandalay Moat',
+    nameMy: 'မန္တလေး ကျုံးဘေး',
+    area: 'Palace moat, Mandalay',
+    city: 'Mandalay',
+    lat: 21.9925,
+    lng: 96.096,
+    scenery: 'moat',
+    skyTop: '#5a8ad6',
+    skyHorizon: '#fbe2ae',
+    ground: '#8c7b52',
+    windBase: 18,
+    standHeight: 0,
+    weather: 'Clear',
+    tempC: 33,
+  },
+  {
+    id: 'bagan',
+    name: 'Bagan Plain',
+    nameMy: 'ပုဂံ',
+    area: 'Old Bagan temples',
+    city: 'Bagan',
+    lat: 21.1717,
+    lng: 94.8585,
+    scenery: 'bagan',
+    skyTop: '#6a80c6',
+    skyHorizon: '#f7b585',
+    ground: '#b2875a',
+    windBase: 12,
+    standHeight: 6,
+    weather: 'Dawn haze',
+    tempC: 24,
+  },
+  {
+    id: 'inle',
+    name: 'Inle Lake',
+    nameMy: 'အင်းလေးကန်',
+    area: 'Inle Lake, Shan State',
+    city: 'Inle',
+    lat: 20.55,
+    lng: 96.92,
+    scenery: 'inle',
+    skyTop: '#4a96d6',
+    skyHorizon: '#d9eef6',
+    ground: '#3b7c88',
+    windBase: 20,
+    standHeight: 3,
+    weather: 'Cool',
+    tempC: 21,
+  },
+];
+
+export const SHAPES: KiteShape[] = ['fighter', 'hexagon', 'diamond', 'butterfly', 'bird', 'delta'];
+export const PATTERNS: KitePattern[] = ['quarters', 'cross', 'moon', 'face', 'rays', 'stripes', 'spots', 'solid'];
+export const PALETTE = [
+  '#ff4f9a', '#1b1b1b', '#f7f4ec', '#0f9d58', '#6a2fc0', '#ffd400',
+  '#1565ff', '#ff3d2e', '#ff8a1f', '#25b7d3', '#8bc34a', '#8a5a2b',
+];
+
+export const SHAPE_DEFAULTS: Record<KiteShape, KitePattern> = {
+  fighter: 'quarters',
+  hexagon: 'face',
+  diamond: 'solid',
+  butterfly: 'spots',
+  bird: 'stripes',
+  delta: 'rays',
+};
+
+export const TEAM_COLORS: Record<Team, string> = { blue: '#2f6bff', red: '#ff3b4a' };
+
+export const DEFAULT_KITE: KiteConfig = {
+  shape: 'fighter',
+  primary: '#ff4f9a',
+  secondary: '#0f9d58',
+  accent: '#1b1b1b',
+  pattern: 'quarters',
+  strength: 3,
+};
+
+export const MIN_STRENGTH = 1;
+export const MAX_STRENGTH = 5;
+
+export function stringStats(strength: number): { mult: number; maxLine: number } {
+  const s = Math.min(MAX_STRENGTH, Math.max(MIN_STRENGTH, Math.round(strength)));
+  return { mult: 0.8 + 0.15 * (s - 1), maxLine: 150 - 15 * (s - 1) };
+}
+
+export function findLocation(id: string): LocationDef {
+  return LOCATIONS.find((l) => l.id === id) ?? LOCATIONS[0];
+}
+
+export function sanitizeKite(k: Partial<KiteConfig> | undefined): KiteConfig {
+  const hex = /^#[0-9a-fA-F]{6}$/;
+  return {
+    shape: SHAPES.includes(k?.shape as KiteShape) ? (k!.shape as KiteShape) : DEFAULT_KITE.shape,
+    pattern: PATTERNS.includes(k?.pattern as KitePattern) ? (k!.pattern as KitePattern) : DEFAULT_KITE.pattern,
+    primary: hex.test(k?.primary ?? '') ? k!.primary! : DEFAULT_KITE.primary,
+    secondary: hex.test(k?.secondary ?? '') ? k!.secondary! : DEFAULT_KITE.secondary,
+    accent: hex.test(k?.accent ?? '') ? k!.accent! : DEFAULT_KITE.accent,
+    strength: Math.min(MAX_STRENGTH, Math.max(MIN_STRENGTH, Math.round(Number(k?.strength) || DEFAULT_KITE.strength))),
+  };
+}
+
+export const TEAM_SIZES = [2, 3, 4, 5];
+export const TARGET_CUTS = [5, 8, 12];
+export const DURATIONS = [120, 180, 300];

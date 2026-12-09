@@ -1,0 +1,256 @@
+import type { KiteConfig, KiteShape } from '../../shared/config.ts';
+
+export const KITE_EXTENT = 0.75;
+
+type Pt = [number, number];
+
+const mirror = (half: Pt[]): Pt[] => [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y] as Pt)];
+
+export const OUTLINES: Record<KiteShape, Pt[]> = {
+  fighter: [[0, 0.6], [0.6, 0], [0.04, -0.56], [0.15, -0.72], [-0.15, -0.72], [-0.04, -0.56], [-0.6, 0]],
+  hexagon: [[0, 0.55], [0.48, 0.28], [0.48, -0.28], [0, -0.55], [-0.48, -0.28], [-0.48, 0.28]],
+  diamond: [[0, 0.68], [0.44, 0.18], [0, -0.64], [-0.44, 0.18]],
+  butterfly: mirror([[0, 0.38], [0.14, 0.5], [0.42, 0.62], [0.66, 0.5], [0.6, 0.18], [0.36, 0.02], [0.5, -0.2], [0.44, -0.46], [0.22, -0.5], [0.08, -0.3], [0, -0.42]]),
+  bird: mirror([[0, 0.6], [0.1, 0.38], [0.36, 0.34], [0.72, 0.18], [0.3, 0.02], [0.16, -0.12], [0.34, -0.62], [0.06, -0.3], [0, -0.36]]),
+  delta: mirror([[0, 0.62], [0.66, -0.3], [0.5, -0.26], [0.36, -0.4], [0.2, -0.3], [0, -0.44]]),
+};
+
+export interface RibbonSpec {
+  at: Pt;
+  count: number;
+  length: number;
+  width: number;
+}
+
+export const RIBBONS: Record<KiteShape, RibbonSpec[]> = {
+  fighter: [],
+  hexagon: [
+    { at: [-0.3, -0.44], count: 4, length: 2.6, width: 0.05 },
+    { at: [0.3, -0.44], count: 4, length: 2.6, width: 0.05 },
+  ],
+  diamond: [
+    { at: [0, -0.64], count: 3, length: 1.6, width: 0.09 },
+    { at: [-0.44, 0.18], count: 3, length: 0.22, width: 0.03 },
+    { at: [0.44, 0.18], count: 3, length: 0.22, width: 0.03 },
+  ],
+  butterfly: [
+    { at: [-0.3, -0.46], count: 2, length: 0.7, width: 0.04 },
+    { at: [0.3, -0.46], count: 2, length: 0.7, width: 0.04 },
+  ],
+  bird: [],
+  delta: [{ at: [0, -0.44], count: 3, length: 1.4, width: 0.08 }],
+};
+
+export function ribbonColors(k: KiteConfig): string[] {
+  return [k.primary, k.secondary, k.accent, '#ffd400'];
+}
+
+const BAMBOO = '#c9a46a';
+const PAPER_WHITE = '#f7f4ec';
+const INK = '#1b1b1b';
+
+function trace(ctx: CanvasRenderingContext2D, pts: Pt[]) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+}
+
+function poly(ctx: CanvasRenderingContext2D, color: string, pts: Pt[]) {
+  ctx.fillStyle = color;
+  trace(ctx, pts);
+  ctx.fill();
+}
+
+function circle(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, r: number) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function paintPattern(ctx: CanvasRenderingContext2D, k: KiteConfig) {
+  const { primary: P, secondary: S, accent: A } = k;
+  const E = 1;
+  ctx.fillStyle = P;
+  ctx.fillRect(-E, -E, 2 * E, 2 * E);
+  switch (k.pattern) {
+    case 'quarters': {
+      const c: Pt = [0, 0.02];
+      poly(ctx, A, [c, [-E, E], [E, E]]);
+      poly(ctx, PAPER_WHITE, [c, [E, E], [E, -E]]);
+      poly(ctx, S, [c, [E, -E], [-E, -E]]);
+      break;
+    }
+    case 'cross':
+      poly(ctx, INK, [[-E, 0.2], [-E, E], [E, E], [E, 0.2]]);
+      ctx.fillStyle = S;
+      ctx.fillRect(-0.16, -E, 0.32, E + 0.2);
+      ctx.fillStyle = A;
+      ctx.fillRect(-0.16, 0.2, 0.32, E);
+      break;
+    case 'moon':
+      ctx.fillStyle = S;
+      ctx.beginPath();
+      ctx.moveTo(-0.3, -0.02);
+      ctx.lineTo(0.3, -0.02);
+      ctx.arc(0, -0.02, 0.3, 0, Math.PI, true);
+      ctx.fill();
+      ctx.fillStyle = A;
+      ctx.beginPath();
+      ctx.moveTo(0, 0.3);
+      ctx.bezierCurveTo(0.1, 0.16, 0.08, 0.04, 0, 0.04);
+      ctx.bezierCurveTo(-0.08, 0.04, -0.1, 0.16, 0, 0.3);
+      ctx.fill();
+      break;
+    case 'face':
+      ctx.fillStyle = S;
+      ctx.fillRect(-E, -E, 2 * E, E);
+      for (const dx of [-0.18, 0.18]) {
+        circle(ctx, PAPER_WHITE, dx, 0.16, 0.1);
+        circle(ctx, '#1565ff', dx, 0.15, 0.065);
+        circle(ctx, INK, dx, 0.15, 0.035);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 0.02;
+        for (const a of [-0.5, 0, 0.5]) {
+          ctx.beginPath();
+          ctx.moveTo(dx + Math.sin(a) * 0.1, 0.16 + Math.cos(a) * 0.1);
+          ctx.lineTo(dx + Math.sin(a) * 0.16, 0.16 + Math.cos(a) * 0.16);
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = A;
+      ctx.lineWidth = 0.07;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, -0.02, 0.24, -Math.PI * 0.85, -Math.PI * 0.15);
+      ctx.stroke();
+      break;
+    case 'rays': {
+      const top: Pt = [0, 0.75];
+      const colors = [P, S, A];
+      for (let i = 0; i < 9; i++) {
+        const a0 = -0.9 + (i * 1.8) / 9;
+        const a1 = -0.9 + ((i + 1) * 1.8) / 9;
+        poly(ctx, colors[i % 3], [top, [top[0] + Math.sin(a0) * 3, top[1] - Math.cos(a0) * 3], [top[0] + Math.sin(a1) * 3, top[1] - Math.cos(a1) * 3]]);
+      }
+      break;
+    }
+    case 'stripes': {
+      const colors = [P, S, A];
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = colors[i % 3];
+        ctx.fillRect(-E, E - i * 0.22, 2 * E, 0.22);
+      }
+      break;
+    }
+    case 'spots':
+      for (const [dx, dy, r] of [[0.32, 0.28, 0.13], [0.26, -0.2, 0.09]] as [number, number, number][]) {
+        for (const sx of [-1, 1]) {
+          circle(ctx, S, sx * dx, dy, r);
+          circle(ctx, A, sx * dx, dy, r * 0.55);
+        }
+      }
+      ctx.fillStyle = A;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.07, 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'solid':
+      break;
+  }
+}
+
+function paintFrame(ctx: CanvasRenderingContext2D, k: KiteConfig) {
+  ctx.strokeStyle = BAMBOO;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 0.022;
+  const line = (a: Pt, b: Pt) => {
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  };
+  switch (k.shape) {
+    case 'fighter':
+      line([0, 0.6], [0, -0.56]);
+      ctx.lineWidth = 0.026;
+      ctx.beginPath();
+      ctx.moveTo(-0.6, 0);
+      ctx.quadraticCurveTo(0, 0.44, 0.6, 0);
+      ctx.stroke();
+      poly(ctx, INK, [[0, -0.5], [0.15, -0.72], [-0.15, -0.72]]);
+      break;
+    case 'hexagon':
+      line([0, 0.55], [0, -0.55]);
+      line([-0.48, 0.28], [0.48, -0.28]);
+      line([0.48, 0.28], [-0.48, -0.28]);
+      break;
+    case 'diamond':
+      line([0, 0.68], [0, -0.64]);
+      ctx.beginPath();
+      ctx.moveTo(-0.44, 0.18);
+      ctx.quadraticCurveTo(0, 0.26, 0.44, 0.18);
+      ctx.stroke();
+      break;
+    case 'delta':
+      line([0, 0.62], [0, -0.44]);
+      line([-0.4, -0.04], [0.4, -0.04]);
+      break;
+    case 'butterfly':
+    case 'bird':
+      line([0, 0.5], [0, -0.36]);
+      break;
+  }
+}
+
+export function paintKite(ctx: CanvasRenderingContext2D, k: KiteConfig, size: number): void {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  const s = size / (2 * KITE_EXTENT);
+  ctx.setTransform(s, 0, 0, -s, size / 2, size / 2);
+  ctx.save();
+  trace(ctx, OUTLINES[k.shape]);
+  ctx.clip();
+  paintPattern(ctx, k);
+  ctx.restore();
+  paintFrame(ctx, k);
+  trace(ctx, OUTLINES[k.shape]);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 0.014;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawKitePreview(canvas: HTMLCanvasElement, kite: KiteConfig, time = 0): void {
+  const ctx = canvas.getContext('2d')!;
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const kiteSize = Math.min(W, H) * 0.72;
+  const off = document.createElement('canvas');
+  off.width = off.height = Math.round(kiteSize);
+  paintKite(off.getContext('2d')!, kite, off.width);
+  const ox = (W - kiteSize) / 2;
+  const oy = H * 0.04;
+  const s = kiteSize / (2 * KITE_EXTENT);
+  const colors = ribbonColors(kite);
+  for (const spec of RIBBONS[kite.shape]) {
+    for (let r = 0; r < spec.count; r++) {
+      const x0 = ox + kiteSize / 2 + spec.at[0] * s + (r - (spec.count - 1) / 2) * spec.width * s * 0.6;
+      const y0 = oy + kiteSize / 2 - spec.at[1] * s;
+      const len = Math.min(H - y0 - 4, spec.length * s * 0.45);
+      ctx.strokeStyle = colors[(r + (spec.at[0] > 0 ? 1 : 0)) % colors.length];
+      ctx.lineWidth = Math.max(1.5, spec.width * s * 0.5);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      for (let i = 1; i <= 12; i++) {
+        const f = i / 12;
+        ctx.lineTo(x0 + Math.sin(time * 3 + f * 6 + r) * 6 * f + (r - 1) * f * 8, y0 + f * len);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.drawImage(off, ox, oy, kiteSize, kiteSize);
+}

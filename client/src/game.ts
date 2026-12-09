@@ -1,0 +1,836 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
+import type { CutMsg, KiteSnap, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
+import { kitePosition, wrapAngle, type PlayerInput, type Vec3 } from '../../shared/sim.ts';
+import { Hud } from './hud.ts';
+import { t, type Key } from './i18n.ts';
+import { chime, setScrape, unlockSfx } from './sfx.ts';
+import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
+import { animateScenery, buildScenery } from './scenery.ts';
+
+const CAM_BACK = 4.6;
+const CAM_UP = 1.25;
+const KITE_SCALE = 2.6;
+const LINE_POINTS = 18;
+
+interface KiteVisual {
+  info: PlayerInfo;
+  kite: THREE.Group;
+  ribbons: Ribbon[];
+  line: THREE.Line;
+  flyer: THREE.Group | null;
+  tag: HTMLDivElement;
+  tagBar: HTMLElement;
+  falling: { start: number; pos: THREE.Vector3; vel: THREE.Vector3; spin: number } | null;
+  pos: THREE.Vector3;
+  heading: number;
+}
+
+interface Burst {
+  points: THREE.Points;
+  vel: Float32Array;
+  start: number;
+}
+
+let dotTex: THREE.Texture | null = null;
+function dotTexture(): THREE.Texture {
+  if (dotTex) return dotTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.8)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  dotTex = new THREE.CanvasTexture(c);
+  return dotTex;
+}
+
+const kiteTextureCache = new Map<string, THREE.Texture>();
+function kiteTexture(k: KiteConfig): THREE.Texture {
+  const key = `${k.shape}${k.pattern}${k.primary}${k.secondary}${k.accent}`;
+  let tex = kiteTextureCache.get(key);
+  if (!tex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    paintKite(c.getContext('2d')!, k, 256);
+    tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    kiteTextureCache.set(key, tex);
+  }
+  return tex;
+}
+
+function kiteGeometry(k: KiteConfig): THREE.ShapeGeometry {
+  const shape = new THREE.Shape(OUTLINES[k.shape].map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ShapeGeometry(shape);
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, (pos.getX(i) + KITE_EXTENT) / (2 * KITE_EXTENT), (pos.getY(i) + KITE_EXTENT) / (2 * KITE_EXTENT));
+  }
+  return g;
+}
+
+interface Ribbon {
+  mesh: THREE.Mesh;
+  spec: RibbonSpec;
+  offset: number;
+  phase: number;
+}
+
+const RIBBON_SEGMENTS = 10;
+
+function makeRibbon(color: string): THREE.Mesh {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RIBBON_SEGMENTS + 1) * 2 * 3), 3));
+  const index: number[] = [];
+  for (let i = 0; i < RIBBON_SEGMENTS; i++) {
+    const a = i * 2;
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  geo.setIndex(index);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+function makeKiteMesh(k: KiteConfig): { group: THREE.Group; ribbons: Ribbon[] } {
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(
+    kiteGeometry(k),
+    new THREE.MeshBasicMaterial({ map: kiteTexture(k), side: THREE.DoubleSide, transparent: true }),
+  );
+  group.add(mesh);
+  const colors = ribbonColors(k);
+  const ribbons: Ribbon[] = [];
+  RIBBONS[k.shape].forEach((spec, si) => {
+    for (let r = 0; r < spec.count; r++) {
+      const rib = makeRibbon(colors[(r + si) % colors.length]);
+      group.add(rib);
+      ribbons.push({ mesh: rib, spec, offset: (r - (spec.count - 1) / 2) * spec.width * 0.9, phase: r * 1.7 + si });
+    }
+  });
+  group.scale.setScalar(KITE_SCALE);
+  return { group, ribbons };
+}
+
+function animateRibbons(ribbons: Ribbon[], time: number) {
+  for (const rb of ribbons) {
+    const attr = rb.mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const [ax, ay] = rb.spec.at;
+    const half = rb.spec.width / 2;
+    for (let i = 0; i <= RIBBON_SEGMENTS; i++) {
+      const f = i / RIBBON_SEGMENTS;
+      const sway = Math.sin(time * 5 + f * 7 + rb.phase) * 0.12 * f * rb.spec.length;
+      const x = ax + rb.offset * (1 + f * 2) + sway;
+      const y = ay - f * rb.spec.length;
+      const z = Math.sin(time * 4 + f * 5 + rb.phase) * 0.06 * f;
+      attr.setXYZ(i * 2, x - half, y, z);
+      attr.setXYZ(i * 2 + 1, x + half, y, z);
+    }
+    attr.needsUpdate = true;
+  }
+}
+
+const longyiTextures = new Map<string, THREE.Texture>();
+function longyiTexture(color: string): THREE.Texture {
+  let tex = longyiTextures.get(color);
+  if (tex) return tex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = 'rgba(0,0,0,0.28)';
+  for (let i = 0; i < 64; i += 16) {
+    g.fillRect(i, 0, 6, 64);
+    g.fillRect(0, i, 64, 6);
+  }
+  g.fillStyle = 'rgba(255,255,255,0.25)';
+  for (let i = 8; i < 64; i += 16) g.fillRect(i, 0, 2, 64);
+  tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  longyiTextures.set(color, tex);
+  return tex;
+}
+
+function makeFlyer(team: Team): THREE.Group {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshLambertMaterial({ color: '#b07a52' });
+  const shirt = new THREE.MeshLambertMaterial({ color: '#f4f1e8' });
+  const longyi = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.95, 12), new THREE.MeshLambertMaterial({ map: longyiTexture(TEAM_COLORS[team]) }));
+  longyi.position.y = 0.48;
+  g.add(longyi);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.62, 12), shirt);
+  torso.position.y = 1.26;
+  g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), skin);
+  head.position.y = 1.78;
+  g.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#1a1410' }));
+  hair.position.y = 1.8;
+  g.add(hair);
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group();
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), shirt);
+    upper.position.y = -0.27;
+    arm.add(upper);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), skin);
+    hand.position.y = -0.56;
+    arm.add(hand);
+    arm.position.set(side * 0.3, 1.5, 0);
+    arm.rotation.set(2.1, 0, side * -0.2);
+    g.add(arm);
+  }
+  return g;
+}
+
+export class Game {
+  readonly hud: Hud;
+  onInput: ((input: PlayerInput) => void) | null = null;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 3000);
+  private world = new THREE.Group();
+  private scenery: THREE.Group | null = null;
+  private bgKites: THREE.InstancedMesh | null = null;
+  private bgData: { base: THREE.Vector3; phase: number; scale: number }[] = [];
+  private bgDummy = new THREE.Object3D();
+  private visuals = new Map<string, KiteVisual>();
+  private bursts: Burst[] = [];
+  private sun!: THREE.Sprite;
+  private loc: LocationDef | null = null;
+  private room: RoomInfo | null = null;
+  private me = '';
+  private prev: Map<string, KiteSnap> = new Map();
+  private cur: Map<string, KiteSnap> = new Map();
+  private curAt = 0;
+  private lastSnap: Snapshot | null = null;
+  private hudSnap: Snapshot | null = null;
+  private lookTarget = new THREE.Vector3(0, 30, -60);
+  private keys = new Set<string>();
+  private mouse = { pull: false, letOut: false };
+  private lastSent = '';
+  private lastSentAt = 0;
+  private playing = false;
+  private tagLayer: HTMLDivElement;
+  private sceneryKey = '';
+  private lastFrame = performance.now();
+  private touchingNow = false;
+  private camPos = new THREE.Vector3();
+  private camReady = false;
+  private coachStep = 0;
+  private coachAcc = 0;
+  private coachDoneAt = 0;
+
+  constructor(canvas: HTMLCanvasElement, hudEl: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, window.devicePixelRatio));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene.add(this.world);
+    this.scene.add(this.camera);
+    this.hud = new Hud(hudEl);
+    this.tagLayer = document.createElement('div');
+    this.tagLayer.className = 'tags';
+    hudEl.parentElement!.insertBefore(this.tagLayer, hudEl);
+
+    const hemi = new THREE.HemisphereLight('#dfe9ff', '#7a6a55', 1.6);
+    this.scene.add(hemi);
+    const sunLight = new THREE.DirectionalLight('#fff1d6', 2.2);
+    sunLight.position.set(-200, 260, -300);
+    this.scene.add(sunLight);
+
+    this.bindInput(canvas);
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+    this.setLocation(findLocation('pyithu'), []);
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  setLocation(loc: LocationDef, anchors: Vec3[]): void {
+    const key = `${loc.id}|${anchors.map((a) => `${a.x},${a.z}`).join(';')}`;
+    if (key === this.sceneryKey) return;
+    this.sceneryKey = key;
+    this.loc = loc;
+    if (this.scenery) {
+      this.world.remove(this.scenery);
+      this.scenery.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
+    this.scenery = buildScenery(loc, anchors);
+    this.world.add(this.scenery);
+    this.buildSky(loc);
+    this.buildBackgroundKites();
+  }
+
+  private buildSky(loc: LocationDef) {
+    const old = this.scene.getObjectByName('sky');
+    if (old) this.scene.remove(old);
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(1500, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: { top: { value: new THREE.Color(loc.skyTop) }, horizon: { value: new THREE.Color(loc.skyHorizon) } },
+        vertexShader: 'varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader:
+          'uniform vec3 top; uniform vec3 horizon; varying vec3 vPos; void main(){ float h = clamp(vPos.y*1.6, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h, 0.7)), 1.0); }',
+      }),
+    );
+    sky.name = 'sky';
+    this.scene.add(sky);
+    this.scene.fog = new THREE.Fog(loc.skyHorizon, 250, 1300);
+
+    if (this.sun) this.scene.remove(this.sun);
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,250,235,1)');
+    grad.addColorStop(0.3, 'rgba(255,240,210,0.9)');
+    grad.addColorStop(1, 'rgba(255,220,180,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    this.sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false }));
+    this.sun.scale.setScalar(160);
+    this.sun.position.set(-500, 220, -1100);
+    this.scene.add(this.sun);
+
+    const oldClouds = this.scene.getObjectByName('clouds');
+    if (oldClouds) this.scene.remove(oldClouds);
+    const cm = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c9c3d6', emissiveIntensity: 0.4, transparent: true, opacity: 0.85 });
+    const puffs: THREE.BufferGeometry[] = [];
+    const tmp = new THREE.Object3D();
+    const puff = new THREE.Object3D();
+    tmp.add(puff);
+    for (let i = 0; i < 16; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+      const d = 700 + Math.random() * 400;
+      tmp.position.set(Math.cos(a) * d, 150 + Math.random() * 200, Math.sin(a) * d);
+      tmp.lookAt(0, tmp.position.y, 0);
+      for (let j = 0; j < 5; j++) {
+        puff.position.set(j * 28 - 56, Math.random() * 10, Math.random() * 20);
+        puff.scale.set(1, 0.45, 1);
+        tmp.updateMatrixWorld(true);
+        const geo = new THREE.SphereGeometry(20 + Math.random() * 25, 10, 8);
+        geo.applyMatrix4(puff.matrixWorld);
+        puffs.push(geo);
+      }
+    }
+    const clouds = new THREE.Mesh(mergeGeometries(puffs), cm);
+    puffs.forEach((p) => p.dispose());
+    clouds.name = 'clouds';
+    clouds.matrixAutoUpdate = false;
+    this.scene.add(clouds);
+  }
+
+  private buildBackgroundKites() {
+    if (this.bgKites) {
+      this.world.remove(this.bgKites);
+      this.bgKites.dispose();
+    }
+    const colors = ['#e63946', '#ffd166', '#2a9d8f', '#118ab2', '#ff6fa8', '#8e44ad', '#3fbf5f', '#f4a261', '#ffffff', '#1b1b1b'];
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(OUTLINES.diamond.map(([x, y]) => new THREE.Vector2(x, y))));
+    const count = 90;
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), count);
+    mesh.frustumCulled = false;
+    this.bgData = [];
+    const color = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.8;
+      const d = 90 + Math.random() * 320;
+      this.bgData.push({ base: new THREE.Vector3(Math.cos(a) * d, 25 + Math.random() * 110, Math.sin(a) * d), phase: Math.random() * 10, scale: 1.6 + Math.random() });
+      mesh.setColorAt(i, color.set(colors[i % colors.length]));
+    }
+    this.bgKites = mesh;
+    this.world.add(mesh);
+  }
+
+  private animateBackgroundKites(time: number) {
+    const mesh = this.bgKites;
+    if (!mesh) return;
+    const d = this.bgDummy;
+    this.bgData.forEach((b, i) => {
+      d.position.set(b.base.x + Math.sin(time * 0.4 + b.phase) * 3, b.base.y + Math.sin(time * 0.7 + b.phase) * 2, b.base.z);
+      d.rotation.set(0, Math.atan2(-b.base.x, -b.base.z), Math.sin(time + b.phase) * 0.4);
+      d.scale.setScalar(b.scale);
+      d.updateMatrix();
+      mesh.setMatrixAt(i, d.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  enterRoom(room: RoomInfo, me: string): void {
+    this.me = me;
+    this.setRoom(room);
+  }
+
+  setRoom(room: RoomInfo): void {
+    this.room = room;
+    const loc = findLocation(room.settings.location);
+    this.setLocation(loc, room.players.map((p) => p.anchor));
+    const ids = new Set(room.players.map((p) => p.id));
+    for (const [id, v] of this.visuals) {
+      if (!ids.has(id)) this.removeVisual(id, v);
+    }
+    for (const p of room.players) {
+      const v = this.visuals.get(p.id);
+      if (v && JSON.stringify(v.info.kite) === JSON.stringify(p.kite) && v.info.team === p.team) {
+        v.info = p;
+        if (v.flyer) v.flyer.position.set(p.anchor.x, p.anchor.y - 1.3, p.anchor.z);
+        continue;
+      }
+      if (v) this.removeVisual(p.id, v);
+      this.addVisual(p);
+    }
+    const nowPlaying = room.phase === 'playing';
+    if (nowPlaying && !this.playing) {
+      this.prev.clear();
+      this.cur.clear();
+      this.hud.mount(room, this.me);
+      this.camReady = false;
+      this.coachStep = 0;
+      this.coachAcc = 0;
+      this.coachDoneAt = 0;
+    }
+    if (!nowPlaying) this.setTouching(false);
+    this.playing = nowPlaying;
+    this.hud.setRoom(room);
+    for (const v of this.visuals.values()) {
+      v.kite.visible = nowPlaying;
+      v.line.visible = nowPlaying;
+      v.tag.hidden = !nowPlaying;
+    }
+  }
+
+  positionOf(id: string): Vec3 | null {
+    const v = this.visuals.get(id);
+    if (!v) return null;
+    const alive = this.cur.get(id)?.[5] === 1;
+    return alive ? { x: v.pos.x, y: v.pos.y, z: v.pos.z } : v.info.anchor;
+  }
+
+  setSpeaking(ids: Set<string>): void {
+    for (const [id, v] of this.visuals) v.tag.classList.toggle('talking', ids.has(id));
+  }
+
+  leaveRoom(): void {
+    for (const [id, v] of this.visuals) this.removeVisual(id, v);
+    this.room = null;
+    this.playing = false;
+    this.lastSnap = null;
+    this.setTouching(false);
+  }
+
+  private setTouching(on: boolean) {
+    if (on === this.touchingNow) return;
+    this.touchingNow = on;
+    this.hud.setTouching(on);
+    setScrape(on);
+    const line = this.visuals.get(this.me)?.line.material as THREE.LineBasicMaterial | undefined;
+    line?.color.set(on ? '#ff5a3c' : '#ffffff');
+    if (on) navigator.vibrate?.(30);
+  }
+
+  private addVisual(p: PlayerInfo) {
+    const { group, ribbons } = makeKiteMesh(sanitizeKite(p.kite));
+    this.world.add(group);
+    const geo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: LINE_POINTS }, () => new THREE.Vector3()));
+    const mine = p.id === this.me;
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: mine ? '#ffffff' : '#f4efe6', transparent: true, opacity: mine ? 0.95 : 0.7 }));
+    line.frustumCulled = false;
+    this.world.add(line);
+    const flyer = makeFlyer(p.team);
+    flyer.position.set(p.anchor.x, p.anchor.y - 1.3, p.anchor.z);
+    this.world.add(flyer);
+    const tag = document.createElement('div');
+    tag.className = `tag ${p.team}${mine ? ' me' : ''}`;
+    tag.innerHTML = `<span><i style="background:${TEAM_COLORS[p.team]}"></i></span><div class="bar"><b></b></div>`;
+    tag.querySelector('span')!.append(mine ? t('you') : p.name);
+    this.tagLayer.append(tag);
+    this.visuals.set(p.id, {
+      info: p,
+      kite: group,
+      ribbons,
+      line,
+      flyer,
+      tag,
+      tagBar: tag.querySelector('.bar b')!,
+      falling: null,
+      pos: new THREE.Vector3(),
+      heading: 0,
+    });
+  }
+
+  private removeVisual(id: string, v: KiteVisual) {
+    this.world.remove(v.kite, v.line);
+    if (v.flyer) this.world.remove(v.flyer);
+    v.line.geometry.dispose();
+    v.tag.remove();
+    this.visuals.delete(id);
+  }
+
+  applySnapshot(s: Snapshot): void {
+    this.prev = this.cur;
+    this.cur = new Map(s.kites.map((k) => [k[0], k]));
+    this.curAt = performance.now();
+    this.lastSnap = s;
+    this.setTouching(this.playing && s.touch.some(([a, b]) => a === this.me || b === this.me));
+  }
+
+  onCut(msg: CutMsg): void {
+    const loser = this.visuals.get(msg.loser);
+    const winner = this.visuals.get(msg.winner);
+    if (loser) {
+      loser.falling = {
+        start: performance.now(),
+        pos: loser.pos.clone(),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 3, -1.5, -4 - Math.random() * 3),
+        spin: (Math.random() - 0.5) * 6,
+      };
+    }
+    this.burst(new THREE.Vector3(msg.at.x, msg.at.y, msg.at.z), winner ? TEAM_COLORS[winner.info.team] : '#ffffff');
+    if (!winner || !loser) return;
+    this.hud.feed(winner.info.name, loser.info.name, winner.info.team);
+    const myTeam = this.visuals.get(this.me)?.info.team;
+    if (msg.winner === this.me || msg.loser === this.me) chime(msg.winner === this.me);
+    if (msg.winner === this.me && this.coachStep >= 3 && this.coachStep < 5) {
+      this.coachStep = 5;
+      this.coachDoneAt = performance.now();
+    }
+    if (msg.winner === this.me) {
+      this.hud.cheer(t('cheer'), msg.streak > 1 ? t('streak', { n: msg.streak, p: msg.points }) : `${t('cheerSub')} +${msg.points}`, 'win');
+      navigator.vibrate?.(60);
+    } else if (msg.loser === this.me) {
+      this.hud.cheer(t('youWereCut'), t('respawn'), 'lose');
+      navigator.vibrate?.([40, 40, 80]);
+    } else if (winner.info.team === myTeam) {
+      this.hud.cheer(t('cheer'), `${winner.info.name} ✂ ${loser.info.name}`, 'team');
+    }
+  }
+
+  private burst(at: THREE.Vector3, color: string) {
+    const n = 40;
+    const pos = new Float32Array(n * 3);
+    const vel = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      pos.set([at.x, at.y, at.z], i * 3);
+      const v = new THREE.Vector3().randomDirection().multiplyScalar(4 + Math.random() * 8);
+      vel.set([v.x, v.y, v.z], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.35, map: dotTexture(), transparent: true, depthWrite: false }));
+    this.world.add(points);
+    this.bursts.push({ points, vel, start: performance.now() });
+  }
+
+  private kiteState(id: string): { phi: number; theta: number; len: number; heading: number; alive: boolean; wear: number; pulling: boolean; lettingOut: boolean } | null {
+    const c = this.cur.get(id);
+    if (!c) return null;
+    const p = this.prev.get(id) ?? c;
+    const a = Math.min(1, (performance.now() - this.curAt) / 50);
+    const lerp = (x: number, y: number) => x + (y - x) * a;
+    return {
+      phi: lerp(p[1], c[1]),
+      theta: lerp(p[2], c[2]),
+      len: lerp(p[3], c[3]),
+      heading: p[4] + wrapAngle(c[4] - p[4]) * a,
+      alive: c[5] === 1,
+      wear: c[6],
+      pulling: c[7] === 1,
+      lettingOut: c[8] === 1,
+    };
+  }
+
+  private frame() {
+    const now = performance.now();
+    const time = now / 1000;
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+
+    this.animateBackgroundKites(time);
+    if (this.scenery) animateScenery(this.scenery, time);
+
+    if (this.playing && this.room) this.updatePlay(now, time, dt);
+    else this.updateMenuCamera(time);
+
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const b = this.bursts[i];
+      const age = (now - b.start) / 1000;
+      const attr = b.points.geometry.attributes.position as THREE.BufferAttribute;
+      for (let j = 0; j < attr.count; j++) {
+        attr.setXYZ(j, attr.getX(j) + b.vel[j * 3] * dt, attr.getY(j) + (b.vel[j * 3 + 1] - age * 6) * dt, attr.getZ(j) + b.vel[j * 3 + 2] * dt);
+      }
+      attr.needsUpdate = true;
+      (b.points.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - age);
+      if (age > 1) {
+        this.world.remove(b.points);
+        b.points.geometry.dispose();
+        this.bursts.splice(i, 1);
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateMenuCamera(time: number) {
+    const sh = this.loc?.standHeight ?? 0;
+    const a = this.visuals.get(this.me)?.info.anchor;
+    if (a) this.camera.position.set(a.x, a.y + CAM_UP, a.z + CAM_BACK);
+    else this.camera.position.set(Math.sin(time * 0.05) * 4, sh + 2.5, 2);
+    this.camera.lookAt(this.camera.position.x + Math.sin(time * 0.07) * 40, sh + 28, -80);
+  }
+
+  private updatePlay(now: number, time: number, dt: number) {
+    const meV = this.visuals.get(this.me);
+    const tmp = new THREE.Vector3();
+
+    if (meV) {
+      const a = meV.info.anchor;
+      const st = this.kiteState(this.me);
+      const target = st?.alive ? meV.pos : new THREE.Vector3(a.x, a.y + 25, a.z - 45);
+      const flat = new THREE.Vector3(target.x - a.x, 0, target.z - a.z);
+      if (flat.lengthSq() < 1) flat.set(0, 0, -1);
+      flat.normalize();
+      const eye = new THREE.Vector3(a.x - flat.x * CAM_BACK, a.y + CAM_UP, a.z - flat.z * CAM_BACK);
+      if (!this.camReady) {
+        this.camPos.copy(eye);
+        this.camReady = true;
+      }
+      this.camPos.lerp(eye, 0.05);
+      this.camera.position.copy(this.camPos);
+      const to = target.clone().sub(this.camPos);
+      const yaw = Math.atan2(to.x, -to.z);
+      const elev = Math.atan2(to.y, Math.hypot(to.x, to.z));
+      const pitch = Math.min(0.8, Math.max(0.24, elev - 0.06));
+      const desired = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(50).add(this.camPos);
+      this.lookTarget.lerp(desired, 0.08);
+      this.camera.lookAt(this.lookTarget);
+
+      if (this.lastSnap && this.lastSnap !== this.hudSnap) {
+        this.hudSnap = this.lastSnap;
+        this.hud.update(this.lastSnap, meV.pos.y - (this.loc?.standHeight ?? 0), st?.len ?? 0, meV.info.maxLine, this.lastSnap.wind * 18);
+      }
+    } else {
+      this.updateMenuCamera(time);
+    }
+
+    const tags: { v: KiteVisual; x: number; y: number; depth: number }[] = [];
+    for (const v of this.visuals.values()) {
+      const st = this.kiteState(v.info.id);
+      if (!st) {
+        v.kite.visible = v.line.visible = false;
+        v.tag.hidden = true;
+        continue;
+      }
+      if (st.alive && v.falling) v.falling = null;
+
+      if (st.alive) {
+        const p = kitePosition(v.info.anchor, st);
+        v.pos.set(p.x, p.y, p.z);
+        v.heading = st.heading;
+        this.orientKite(v, st.phi, st.theta, st.heading, time);
+        if (v.flyer) v.flyer.rotation.y = Math.atan2(-(p.x - v.info.anchor.x), -(p.z - v.info.anchor.z));
+        v.kite.visible = true;
+      } else if (v.falling) {
+        const age = (now - v.falling.start) / 1000;
+        v.pos.copy(v.falling.pos).addScaledVector(v.falling.vel, age);
+        v.pos.y -= 0.5 * 2.5 * age * age;
+        v.kite.position.copy(v.pos);
+        v.kite.rotation.z += v.falling.spin * dt;
+        v.kite.rotation.x += v.falling.spin * 0.5 * dt;
+        v.kite.visible = v.pos.y > -2;
+      } else {
+        v.kite.visible = false;
+      }
+
+      const mine = v.info.id === this.me;
+      const start = new THREE.Vector3(v.info.anchor.x, v.info.anchor.y + 0.25, v.info.anchor.z - 0.35);
+      if (st.alive) {
+        this.drawLine(v.line, start, v.pos, st.pulling ? 0.01 : st.lettingOut ? 0.06 : 0.035);
+        v.line.visible = true;
+      } else {
+        v.line.visible = false;
+      }
+
+      const screen = v.pos.clone().add(new THREE.Vector3(0, KITE_SCALE * 0.9, 0)).project(this.camera);
+      const visible = st.alive && screen.z < 1 && Math.abs(screen.x) < 1.1 && Math.abs(screen.y) < 1.1;
+      v.tag.hidden = !visible;
+      if (visible) {
+        tags.push({ v, x: ((screen.x + 1) / 2) * innerWidth, y: ((1 - screen.y) / 2) * innerHeight, depth: screen.z });
+        v.tagBar.style.width = `${Math.max(0, 1 - st.wear) * 100}%`;
+      }
+    }
+    this.placeTags(tags);
+    this.updatePointer(meV);
+    this.updateCoach(now, dt);
+
+    this.sendInput(now);
+  }
+
+  private updatePointer(meV: KiteVisual | undefined) {
+    if (!meV || !this.kiteState(this.me)?.alive) return this.hud.pointer(null);
+    let best: KiteVisual | null = null;
+    let bestD = Infinity;
+    for (const v of this.visuals.values()) {
+      if (v.info.team === meV.info.team || !this.kiteState(v.info.id)?.alive) continue;
+      const d = v.pos.distanceTo(meV.pos);
+      if (d < bestD) {
+        bestD = d;
+        best = v;
+      }
+    }
+    if (!best) return this.hud.pointer(null);
+    const p = best.pos.clone().project(this.camera);
+    const behind = p.z > 1;
+    let x = behind ? -p.x : p.x;
+    let y = behind ? -p.y : p.y;
+    const label = `${best.info.name} · ${Math.round(bestD)} m`;
+    const toScreen = (nx: number, ny: number) => [((nx + 1) / 2) * innerWidth, ((1 - ny) / 2) * innerHeight];
+    if (!behind && Math.abs(x) < 0.9 && Math.abs(y) < 0.85) {
+      const [sx, sy] = toScreen(x, y);
+      return this.hud.pointer({ x: sx, y: sy, angle: 0, onScreen: true, label });
+    }
+    if (Math.abs(x) + Math.abs(y) < 1e-3) y = -1;
+    const m = Math.max(Math.abs(x) / 0.85, Math.abs(y) / 0.7);
+    x /= m;
+    y /= m;
+    const [sx, sy] = toScreen(x, y);
+    this.hud.pointer({ x: sx, y: sy, angle: Math.atan2(-y, x), onScreen: false, label });
+  }
+
+  private updateCoach(now: number, dt: number) {
+    if (!this.room?.settings.practice) return this.hud.coach(null);
+    const input = this.currentInput();
+    const alive = !!this.kiteState(this.me)?.alive;
+    const step = this.coachStep;
+    if ((step === 0 && input.pull && alive) || (step === 1 && input.steer !== 0) || (step === 2 && input.letOut)) this.coachAcc += dt;
+    if (step <= 2 && this.coachAcc > 1.2) {
+      this.coachStep++;
+      this.coachAcc = 0;
+    }
+    if (step === 3 && this.touchingNow) this.coachStep = 4;
+    if (step === 4) {
+      this.coachAcc = this.touchingNow ? 0 : this.coachAcc + dt;
+      if (this.coachAcc > 1.5) {
+        this.coachStep = 3;
+        this.coachAcc = 0;
+      }
+    }
+    if (this.coachStep === 5 && now - this.coachDoneAt > 7000) return this.hud.coach(null);
+    const keys: Key[] = ['coach1', 'coach2', 'coach3', 'coach4', 'coach5', 'coach6'];
+    this.hud.coach(t(keys[this.coachStep]), this.coachStep < 5 ? this.coachStep + 1 : 0, 5);
+  }
+
+  private placeTags(tags: { v: KiteVisual; x: number; y: number; depth: number }[]) {
+    const placed: { x: number; y: number; w: number }[] = [];
+    tags.sort((a, b) => a.depth - b.depth);
+    for (const tag of tags) {
+      const w = tag.v.tag.offsetWidth || 80;
+      const h = (tag.v.tag.offsetHeight || 22) + 2;
+      let y = tag.y;
+      for (let guard = 0; guard < 6; guard++) {
+        const hit = placed.find((p) => Math.abs(p.x - tag.x) < (p.w + w) / 2 && Math.abs(p.y - y) < h);
+        if (!hit) break;
+        y = hit.y - h;
+      }
+      placed.push({ x: tag.x, y, w });
+      tag.v.tag.style.transform = `translate(${tag.x}px, ${y}px) translate(-50%, -100%)`;
+      tag.v.tag.style.zIndex = String(100 - placed.length);
+    }
+  }
+
+  private orientKite(v: KiteVisual, phi: number, theta: number, heading: number, time: number) {
+    const a = v.info.anchor;
+    const n = new THREE.Vector3(a.x, a.y, a.z).sub(v.pos).normalize();
+    const eTheta = new THREE.Vector3(-Math.sin(phi) * Math.sin(theta), Math.cos(theta), Math.cos(phi) * Math.sin(theta));
+    const ePhi = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi));
+    const nose = eTheta.multiplyScalar(Math.cos(heading)).add(ePhi.multiplyScalar(Math.sin(heading))).normalize();
+    const right = new THREE.Vector3().crossVectors(nose, n).normalize();
+    const up = new THREE.Vector3().crossVectors(n, right).normalize();
+    const m = new THREE.Matrix4().makeBasis(right, up, n);
+    v.kite.quaternion.setFromRotationMatrix(m);
+    v.kite.rotateY(Math.sin(time * 3 + a.x) * 0.12);
+    v.kite.position.copy(v.pos);
+    animateRibbons(v.ribbons, time + a.x);
+  }
+
+  private drawLine(line: THREE.Line, from: THREE.Vector3, to: THREE.Vector3, sag: number) {
+    const attr = line.geometry.attributes.position as THREE.BufferAttribute;
+    const len = from.distanceTo(to);
+    for (let i = 0; i < LINE_POINTS; i++) {
+      const f = i / (LINE_POINTS - 1);
+      const x = from.x + (to.x - from.x) * f;
+      const y = from.y + (to.y - from.y) * f - Math.sin(f * Math.PI) * len * sag;
+      const z = from.z + (to.z - from.z) * f;
+      attr.setXYZ(i, x, y, z);
+    }
+    attr.needsUpdate = true;
+    line.geometry.computeBoundingSphere();
+  }
+
+  private bindInput(canvas: HTMLCanvasElement) {
+    window.addEventListener('pointerdown', unlockSfx, { once: true });
+    window.addEventListener('keydown', unlockSfx, { once: true });
+    window.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      this.keys.add(e.code);
+      if (this.playing && ['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouse.pull = this.mouse.letOut = false;
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      if (e.button === 0) this.mouse.pull = true;
+      if (e.button === 2) this.mouse.letOut = true;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.button === 0) this.mouse.pull = false;
+      if (e.button === 2) this.mouse.letOut = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private currentInput(): PlayerInput {
+    const k = this.keys;
+    const c = this.hud.controls;
+    let steer = c.steer;
+    if (k.has('KeyA') || k.has('ArrowLeft')) steer -= 1;
+    if (k.has('KeyD') || k.has('ArrowRight')) steer += 1;
+    const pull = c.pull || this.mouse.pull || k.has('Space') || k.has('KeyW') || k.has('ArrowUp');
+    const letOut = c.letOut || this.mouse.letOut || k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyS') || k.has('ArrowDown');
+    return { steer: Math.max(-1, Math.min(1, steer)), pull, letOut };
+  }
+
+  private sendInput(now: number) {
+    const input = this.currentInput();
+    this.hud.setPressed(input.pull, input.letOut && !input.pull);
+    const key = `${input.steer}|${input.pull}|${input.letOut}`;
+    if (key !== this.lastSent || now - this.lastSentAt > 250) {
+      this.lastSent = key;
+      this.lastSentAt = now;
+      this.onInput?.(input);
+    }
+  }
+
+  private resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = w < h ? 75 : 62;
+    this.camera.updateProjectionMatrix();
+  }
+}

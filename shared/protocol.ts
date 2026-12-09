@@ -1,0 +1,86 @@
+import type { KiteConfig, Team } from './config.ts';
+import type { Vec3 } from './sim.ts';
+
+export type VoiceChannel = 'team' | 'near';
+
+export type Phase = 'lobby' | 'playing' | 'ended';
+
+export interface RoomSettings {
+  location: string;
+  teamSize: number;
+  targetCuts: number;
+  duration: number;
+  practice?: boolean;
+}
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  team: Team;
+  kite: KiteConfig;
+  bot: boolean;
+  anchor: Vec3;
+  maxLine: number;
+}
+
+export interface ScoreLine {
+  id: string;
+  cuts: number;
+  points: number;
+  streak: number;
+}
+
+export interface RoomInfo {
+  code: string;
+  hostId: string;
+  phase: Phase;
+  settings: RoomSettings;
+  players: PlayerInfo[];
+  winner: Team | 'draw' | null;
+}
+
+export type KiteSnap = [id: string, phi: number, theta: number, len: number, heading: number, alive: 0 | 1, wear: number, pulling: 0 | 1, lettingOut: 0 | 1];
+
+export interface Snapshot {
+  t: 'snap';
+  time: number;
+  timeLeft: number;
+  wind: number;
+  scores: { blue: number; red: number };
+  kites: KiteSnap[];
+  touch: [string, string][];
+  board: ScoreLine[];
+}
+
+export interface CutMsg {
+  t: 'cut';
+  winner: string;
+  loser: string;
+  at: Vec3;
+  streak: number;
+  points: number;
+}
+
+export type ClientMsg =
+  | { t: 'create'; name: string; kite: KiteConfig; settings: RoomSettings; team?: Team }
+  | { t: 'join'; code: string; name: string; kite: KiteConfig; team?: Team }
+  | { t: 'input'; steer: number; pull: boolean; letOut: boolean }
+  | { t: 'switch' }
+  | { t: 'start' }
+  | { t: 'rematch' }
+  | { t: 'leave' }
+  | { t: 'voice'; on: boolean }
+  | { t: 'rtc'; to: string; data: unknown }
+  | { t: 'talk'; on: boolean; channel: VoiceChannel };
+
+export type ServerMsg =
+  | { t: 'joined'; you: string; code: string }
+  | { t: 'room'; room: RoomInfo }
+  | Snapshot
+  | CutMsg
+  | { t: 'error'; message: string }
+  | { t: 'voice-peers'; ids: string[] }
+  | { t: 'voice-join'; id: string }
+  | { t: 'voice-leave'; id: string }
+  | { t: 'rtc'; from: string; data: unknown }
+  | { t: 'talk'; id: string; on: boolean; channel: VoiceChannel };

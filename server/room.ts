@@ -1,0 +1,323 @@
+import {
+  DURATIONS,
+  PALETTE,
+  PATTERNS,
+  SHAPES,
+  SHAPE_DEFAULTS,
+  TARGET_CUTS,
+  TEAM_SIZES,
+  findLocation,
+  sanitizeKite,
+  stringStats,
+  type KiteConfig,
+  type Team,
+} from '../shared/config.ts';
+import type { CutMsg, PlayerInfo, RoomInfo, RoomSettings, ServerMsg, Snapshot } from '../shared/protocol.ts';
+import {
+  assignTeam,
+  botThink,
+  cutKite,
+  newKite,
+  pointsForStreak,
+  resolveContacts,
+  respawnKite,
+  stepKite,
+  type BotMemory,
+  type KiteState,
+  type PlayerInput,
+  type SimPlayer,
+  type Vec3,
+} from '../shared/sim.ts';
+
+const BOT_NAMES = ['Ko Zaw', 'Ma Hnin', 'Aung Aung', 'Thura', 'Su Su', 'Min Min', 'Nilar', 'Kyaw Gyi', 'Phyo', 'Moe Moe', 'Zarni', 'Ei Ei'];
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export interface RoomPlayer extends SimPlayer {
+  name: string;
+  kiteConfig: KiteConfig;
+  bot: boolean;
+  input: PlayerInput;
+  cuts: number;
+  points: number;
+  streak: number;
+  joinOrder: number;
+  memory?: BotMemory;
+  dummy?: boolean;
+}
+
+export function makeCode(rng: () => number = Math.random): string {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(rng() * CODE_CHARS.length)];
+  return s;
+}
+
+export function sanitizeSettings(s: Partial<RoomSettings> | undefined): RoomSettings {
+  const pick = (list: number[], v: unknown, d: number) => (list.includes(Number(v)) ? Number(v) : d);
+  if (s?.practice) return { location: findLocation(String(s.location ?? '')).id, teamSize: 1, targetCuts: 5, duration: 300, practice: true };
+  return {
+    location: findLocation(String(s?.location ?? '')).id,
+    teamSize: pick(TEAM_SIZES, s?.teamSize, 3),
+    targetCuts: pick(TARGET_CUTS, s?.targetCuts, 8),
+    duration: pick(DURATIONS, s?.duration, 180),
+  };
+}
+
+export function sanitizeName(n: unknown): string {
+  const s = String(n ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16).trim();
+  return s || 'Player';
+}
+
+export class Room {
+  readonly code: string;
+  hostId = '';
+  phase: RoomInfo['phase'] = 'lobby';
+  settings: RoomSettings;
+  players = new Map<string, RoomPlayer>();
+  scores = { blue: 0, red: 0 };
+  time = 0;
+  timeLeft: number;
+  wind = 1;
+  winner: RoomInfo['winner'] = null;
+  voice = new Set<string>();
+  touch: [string, string][] = [];
+  private seq = 0;
+  private dirty = true;
+
+  constructor(
+    code: string,
+    settings: RoomSettings,
+    private send: (to: string | null, msg: ServerMsg) => void,
+    private rng: () => number = Math.random,
+  ) {
+    this.code = code;
+    this.settings = settings;
+    this.timeLeft = settings.duration;
+  }
+
+  get humans(): RoomPlayer[] {
+    return [...this.players.values()].filter((p) => !p.bot);
+  }
+
+  addHuman(id: string, name: string, kite: KiteConfig, preferred?: Team): RoomPlayer | null {
+    if (this.settings.practice && this.humans.length > 0) return null;
+    const counts = { blue: 0, red: 0 };
+    for (const p of this.humans) counts[p.team]++;
+    const team = assignTeam(counts, this.settings.teamSize, preferred);
+    if (!team) return null;
+    if (this.phase !== 'lobby') this.removeOneBot(team);
+    const player = this.makePlayer(id, sanitizeName(name), sanitizeKite(kite), team, false);
+    this.players.set(id, player);
+    if (!this.hostId) this.hostId = id;
+    this.layout();
+    if (this.settings.practice) this.start(id);
+    return player;
+  }
+
+  removeHuman(id: string): void {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    if (this.hostId === id) this.hostId = this.humans[0]?.id ?? '';
+    if (this.phase === 'playing') this.addBot(p.team);
+    this.layout();
+  }
+
+  switchTeam(id: string): void {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'lobby') return;
+    const other: Team = p.team === 'blue' ? 'red' : 'blue';
+    if (this.humans.filter((h) => h.team === other).length >= this.settings.teamSize) return;
+    p.team = other;
+    this.layout();
+  }
+
+  setInput(id: string, input: PlayerInput): void {
+    const p = this.players.get(id);
+    if (!p || p.bot) return;
+    p.input = { steer: Number(input.steer) || 0, pull: !!input.pull, letOut: !!input.letOut };
+  }
+
+  start(byId: string): void {
+    if (byId !== this.hostId || this.phase === 'playing') return;
+    for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
+    for (const team of ['blue', 'red'] as Team[]) {
+      while ([...this.players.values()].filter((p) => p.team === team).length < this.settings.teamSize) this.addBot(team);
+    }
+    for (const p of this.players.values()) {
+      p.kite = newKite(this.rng);
+      p.cuts = 0;
+      p.points = 0;
+      p.streak = 0;
+    }
+    this.scores = { blue: 0, red: 0 };
+    this.time = 0;
+    this.timeLeft = this.settings.duration;
+    this.winner = null;
+    this.phase = 'playing';
+    this.layout();
+  }
+
+  tick(dt: number): void {
+    if (this.phase !== 'playing') {
+      this.flush();
+      return;
+    }
+    this.time += dt;
+    this.timeLeft = Math.max(0, this.timeLeft - dt);
+    const loc = findLocation(this.settings.location);
+    const kmh = loc.windBase + 4 * Math.sin(this.time / 17) + 2 * Math.sin(this.time / 5.3);
+    this.wind = kmh / 18;
+
+    const all = [...this.players.values()];
+    for (const p of all) {
+      if (!p.kite.alive) {
+        if (this.time >= p.kite.respawnAt) respawnKite(p.kite, this.rng);
+        continue;
+      }
+      if (p.dummy) continue;
+      const input = p.bot && p.memory ? botThink(p, all, this.time, p.memory, this.rng) : p.input;
+      stepKite(p.kite, input, dt, this.wind, p.maxLine);
+    }
+
+    const hooked = this.touch;
+    this.touch = [];
+    for (const ev of resolveContacts(all, dt, this.rng, this.touch, hooked)) {
+      const w = this.players.get(ev.winner);
+      const l = this.players.get(ev.loser);
+      if (!w || !l) continue;
+      cutKite(l.kite, this.time);
+      l.streak = 0;
+      w.streak++;
+      w.cuts++;
+      const pts = pointsForStreak(w.streak);
+      w.points += pts;
+      this.scores[w.team]++;
+      const msg: CutMsg = { t: 'cut', winner: w.id, loser: l.id, at: ev.at, streak: w.streak, points: pts };
+      this.send(null, msg);
+    }
+
+    if (this.scores.blue >= this.settings.targetCuts || this.scores.red >= this.settings.targetCuts || this.timeLeft <= 0) {
+      this.finish();
+    }
+    this.send(null, this.snapshot());
+    this.flush();
+  }
+
+  finish(): void {
+    this.phase = 'ended';
+    const { blue, red } = this.scores;
+    this.winner = blue === red ? 'draw' : blue > red ? 'blue' : 'red';
+    this.dirty = true;
+  }
+
+  backToLobby(byId: string): void {
+    if (byId !== this.hostId) return;
+    for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
+    this.phase = 'lobby';
+    this.winner = null;
+    this.layout();
+  }
+
+  snapshot(): Snapshot {
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    return {
+      t: 'snap',
+      time: r(this.time),
+      timeLeft: Math.ceil(this.timeLeft),
+      wind: r(this.wind),
+      scores: { ...this.scores },
+      kites: [...this.players.values()].map((p) => [
+        p.id,
+        r(p.kite.phi),
+        r(p.kite.theta),
+        r(p.kite.len),
+        r(p.kite.heading),
+        p.kite.alive ? 1 : 0,
+        r(p.kite.wear),
+        p.kite.pulling ? 1 : 0,
+        p.kite.lettingOut ? 1 : 0,
+      ]),
+      touch: this.touch,
+      board: [...this.players.values()].map((p) => ({ id: p.id, cuts: p.cuts, points: p.points, streak: p.streak })),
+    };
+  }
+
+  info(): RoomInfo {
+    const players: PlayerInfo[] = [...this.players.values()]
+      .sort((a, b) => a.joinOrder - b.joinOrder)
+      .map((p) => ({ id: p.id, name: p.name, team: p.team, kite: p.kiteConfig, bot: p.bot, anchor: p.anchor, maxLine: p.maxLine }));
+    return { code: this.code, hostId: this.hostId, phase: this.phase, settings: this.settings, players, winner: this.winner };
+  }
+
+  private flush(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.send(null, { t: 'room', room: this.info() });
+  }
+
+  private makePlayer(id: string, name: string, kite: KiteConfig, team: Team, bot: boolean): RoomPlayer {
+    const { mult, maxLine } = stringStats(kite.strength);
+    const kiteState: KiteState = newKite(this.rng);
+    return {
+      id,
+      name,
+      team,
+      kiteConfig: kite,
+      bot,
+      anchor: { x: 0, y: 0, z: 0 },
+      kite: kiteState,
+      mult,
+      maxLine,
+      input: { steer: 0, pull: false, letOut: false },
+      cuts: 0,
+      points: 0,
+      streak: 0,
+      joinOrder: this.seq++,
+      memory: bot ? { nextThink: 0, input: { steer: 0, pull: false, letOut: false }, skill: 0.55 + this.rng() * 0.35 } : undefined,
+    };
+  }
+
+  private addBot(team: Team): void {
+    const used = new Set([...this.players.values()].map((p) => p.name));
+    const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${this.seq}`;
+    const pick = <T>(arr: T[]) => arr[Math.floor(this.rng() * arr.length)];
+    const shape = pick(SHAPES);
+    const kite: KiteConfig = {
+      shape,
+      pattern: this.rng() < 0.6 ? SHAPE_DEFAULTS[shape] : pick(PATTERNS),
+      primary: pick(PALETTE),
+      secondary: pick(PALETTE),
+      accent: pick(PALETTE),
+      strength: 2 + Math.floor(this.rng() * 3),
+    };
+    const id = `bot-${this.code}-${this.seq}`;
+    const bot = this.makePlayer(id, name, kite, team, true);
+    if (this.settings.practice) {
+      bot.dummy = true;
+      bot.name = 'Target';
+      bot.mult = 0.08;
+    }
+    this.players.set(id, bot);
+  }
+
+  private removeOneBot(team: Team): void {
+    const bot = [...this.players.values()].find((p) => p.bot && p.team === team);
+    if (bot) this.players.delete(bot.id);
+  }
+
+  private layout(): void {
+    const loc = findLocation(this.settings.location);
+    for (const team of ['blue', 'red'] as Team[]) {
+      const side = team === 'blue' ? -1 : 1;
+      const members = [...this.players.values()].filter((p) => p.team === team).sort((a, b) => Number(a.bot) - Number(b.bot) || a.joinOrder - b.joinOrder);
+      members.forEach((p, slot) => {
+        p.anchor = anchorFor(side, slot, loc.standHeight);
+      });
+    }
+    this.dirty = true;
+  }
+}
+
+export function anchorFor(side: number, slot: number, standHeight: number): Vec3 {
+  return { x: side * (5 + slot * 7), y: standHeight + 1.3, z: (slot % 2) * 5 - slot * 1.5 };
+}

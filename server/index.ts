@@ -1,0 +1,221 @@
+import { execFileSync } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { networkInterfaces } from 'node:os';
+import { extname, join, normalize, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { WebSocketServer, type WebSocket } from 'ws';
+import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import { Room, makeCode, sanitizeSettings } from './room.ts';
+
+const PORT = Number(process.env.PORT) || 7460;
+const HTTPS_PORT = process.env.HTTPS_PORT === '0' ? 0 : Number(process.env.HTTPS_PORT) || PORT + 1;
+const HOST = process.env.HOST || '0.0.0.0';
+const TICK_HZ = 20;
+const ROOT = process.env.APP_ROOT || resolve(import.meta.dirname, '..');
+const DIST = join(ROOT, 'dist');
+const CERT_DIR = join(ROOT, '.cert');
+const PROD = process.env.NODE_ENV === 'production';
+const MAX_RTC_BYTES = 20_000;
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+};
+
+const VIRTUAL_IF = /^(utun|tun|tap|ppp|ipsec|gif|stf|bridge|vmnet|vboxnet|docker|veth|llw|awdl|anpi)/;
+
+function lanAddresses(): string[] {
+  return Object.entries(networkInterfaces())
+    .filter(([name]) => !VIRTUAL_IF.test(name))
+    .sort(([a], [b]) => Number(!a.startsWith('en')) - Number(!b.startsWith('en')))
+    .flatMap(([, list]) => list ?? [])
+    .filter((n) => n.family === 'IPv4' && !n.internal)
+    .map((n) => n.address);
+}
+
+function loadCert(): { key: Buffer; cert: Buffer } | null {
+  const key = join(CERT_DIR, 'key.pem');
+  const cert = join(CERT_DIR, 'cert.pem');
+  if (!existsSync(key) || !existsSync(cert)) {
+    try {
+      mkdirSync(CERT_DIR, { recursive: true });
+      const san = ['DNS:localhost', 'IP:127.0.0.1', ...lanAddresses().map((ip) => `IP:${ip}`)].join(',');
+      execFileSync('openssl', [
+        'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '825',
+        '-keyout', key, '-out', cert, '-subj', '/CN=Laythargone LAN', '-addext', `subjectAltName=${san}`,
+      ], { stdio: 'ignore' });
+    } catch {
+      return null;
+    }
+  }
+  return { key: readFileSync(key), cert: readFileSync(cert) };
+}
+
+const cert = HTTPS_PORT ? loadCert() : null;
+
+function handle(req: IncomingMessage, res: ServerResponse) {
+  const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  if (urlPath === '/info') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ips: cert ? lanAddresses() : [], port: PORT, httpsPort: cert ? HTTPS_PORT : null }));
+    return;
+  }
+  if (!PROD || !existsSync(DIST)) {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('Laythargone game server. In dev, open the Vite URL (port 5173).');
+    return;
+  }
+  let file = normalize(join(DIST, urlPath));
+  if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
+  res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+  createReadStream(file).pipe(res);
+}
+
+const rooms = new Map<string, Room>();
+const sockets = new Map<string, WebSocket>();
+const playerRoom = new Map<string, Room>();
+
+function sendTo(ws: WebSocket | undefined, msg: ServerMsg) {
+  if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+
+function broadcast(room: Room, msg: ServerMsg, except?: string, only?: Iterable<string>) {
+  const data = JSON.stringify(msg);
+  const ids = only ? [...only] : room.humans.map((p) => p.id);
+  for (const id of ids) {
+    if (id === except) continue;
+    const ws = sockets.get(id);
+    if (ws && ws.readyState === ws.OPEN) ws.send(data);
+  }
+}
+
+function roomSender(room: () => Room) {
+  return (to: string | null, msg: ServerMsg) => {
+    if (to) return sendTo(sockets.get(to), msg);
+    broadcast(room(), msg);
+  };
+}
+
+function leaveVoice(id: string, room: Room) {
+  if (!room.voice.delete(id)) return;
+  broadcast(room, { t: 'voice-leave', id }, id, room.voice);
+}
+
+function leave(id: string) {
+  const room = playerRoom.get(id);
+  if (!room) return;
+  leaveVoice(id, room);
+  playerRoom.delete(id);
+  room.removeHuman(id);
+  if (room.humans.length === 0) rooms.delete(room.code);
+}
+
+function onConnection(ws: WebSocket) {
+  const id = randomUUID().slice(0, 8);
+  sockets.set(id, ws);
+
+  ws.on('message', (raw) => {
+    let msg: ClientMsg;
+    try {
+      msg = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    const room = playerRoom.get(id);
+    switch (msg.t) {
+      case 'create': {
+        leave(id);
+        let code = makeCode();
+        while (rooms.has(code)) code = makeCode();
+        let created: Room;
+        created = new Room(code, sanitizeSettings(msg.settings), roomSender(() => created));
+        rooms.set(code, created);
+        created.addHuman(id, msg.name, msg.kite, msg.team);
+        playerRoom.set(id, created);
+        sendTo(ws, { t: 'joined', you: id, code });
+        break;
+      }
+      case 'join': {
+        const target = rooms.get(String(msg.code ?? '').toUpperCase().trim());
+        if (!target) return sendTo(ws, { t: 'error', message: 'Room not found' });
+        leave(id);
+        if (!target.addHuman(id, msg.name, msg.kite, msg.team)) return sendTo(ws, { t: 'error', message: 'Room is full' });
+        playerRoom.set(id, target);
+        sendTo(ws, { t: 'joined', you: id, code: target.code });
+        break;
+      }
+      case 'input':
+        room?.setInput(id, msg);
+        break;
+      case 'switch':
+        room?.switchTeam(id);
+        break;
+      case 'start':
+      case 'rematch':
+        room?.start(id);
+        break;
+      case 'leave':
+        leave(id);
+        break;
+      case 'voice':
+        if (!room) break;
+        if (msg.on) {
+          if (room.voice.has(id)) break;
+          sendTo(ws, { t: 'voice-peers', ids: [...room.voice] });
+          broadcast(room, { t: 'voice-join', id }, id, room.voice);
+          room.voice.add(id);
+        } else leaveVoice(id, room);
+        break;
+      case 'rtc': {
+        if (!room || !room.voice.has(id) || !room.voice.has(String(msg.to))) break;
+        if (JSON.stringify(msg.data ?? null).length > MAX_RTC_BYTES) break;
+        sendTo(sockets.get(String(msg.to)), { t: 'rtc', from: id, data: msg.data });
+        break;
+      }
+      case 'talk': {
+        if (!room || !room.voice.has(id)) break;
+        const channel = msg.channel === 'near' ? 'near' : 'team';
+        broadcast(room, { t: 'talk', id, on: !!msg.on, channel }, id, room.voice);
+        break;
+      }
+    }
+  });
+
+  ws.on('close', () => {
+    leave(id);
+    sockets.delete(id);
+  });
+}
+
+const server = createServer(handle);
+new WebSocketServer({ server, path: '/ws' }).on('connection', onConnection);
+let httpsServer: ReturnType<typeof createHttpsServer> | null = null;
+if (cert) {
+  httpsServer = createHttpsServer(cert, handle);
+  new WebSocketServer({ server: httpsServer, path: '/ws' }).on('connection', onConnection);
+}
+
+let last = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  for (const room of rooms.values()) room.tick(dt);
+}, 1000 / TICK_HZ);
+
+server.listen(PORT, HOST, () => {
+  const port = PROD ? PORT : 5173;
+  console.log(`Laythargone server on :${PORT}${PROD ? '' : ' (dev, client on :5173)'}`);
+  for (const ip of ['localhost', ...lanAddresses()]) console.log(`  play at http://${ip}:${port}`);
+});
+httpsServer?.listen(HTTPS_PORT, '0.0.0.0', () => {
+  console.log(`Voice chat needs https on other devices (accept the browser warning once):`);
+  for (const ip of lanAddresses()) console.log(`  friends open https://${ip}:${HTTPS_PORT}`);
+});

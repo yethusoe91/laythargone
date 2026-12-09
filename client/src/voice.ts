@@ -1,0 +1,239 @@
+import type { Team } from '../../shared/config.ts';
+import type { ServerMsg, VoiceChannel } from '../../shared/protocol.ts';
+import type { Vec3 } from '../../shared/sim.ts';
+import { nearGain, shouldInitiate } from '../../shared/voice.ts';
+import type { Net } from './net.ts';
+
+interface Peer {
+  pc: RTCPeerConnection;
+  sender: RTCRtpSender | null;
+  gain: GainNode | null;
+  audio: HTMLAudioElement;
+  pendingIce: RTCIceCandidateInit[];
+  talking: boolean;
+  channel: VoiceChannel;
+}
+
+interface Signal {
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+}
+
+const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+
+export type VoiceStatus = 'off' | 'starting' | 'on' | 'blocked' | 'unsupported';
+
+export interface VoiceHooks {
+  me: () => string;
+  teamOf: (id: string) => Team | undefined;
+  positionOf: (id: string) => Vec3 | null;
+  onChange: () => void;
+}
+
+export class Voice {
+  status: VoiceStatus;
+  talking = false;
+  channel: VoiceChannel = 'team';
+  readonly speaking = new Set<string>();
+  private stream: MediaStream | null = null;
+  private ctx: AudioContext | null = null;
+  private peers = new Map<string, Peer>();
+
+  constructor(private net: Net, private hooks: VoiceHooks) {
+    this.status = Voice.supported() ? 'off' : 'unsupported';
+  }
+
+  static supported(): boolean {
+    return window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && 'RTCPeerConnection' in window;
+  }
+
+  async enable(): Promise<void> {
+    if (this.status === 'on' || this.status === 'starting' || this.status === 'unsupported') return;
+    this.status = 'starting';
+    this.hooks.onChange();
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch {
+      this.status = 'blocked';
+      this.hooks.onChange();
+      return;
+    }
+    this.ctx = new AudioContext();
+    await this.ctx.resume().catch(() => undefined);
+    this.status = 'on';
+    this.net.send({ t: 'voice', on: true });
+    this.hooks.onChange();
+  }
+
+  disable(): void {
+    if (this.status === 'on') this.net.send({ t: 'voice', on: false });
+    for (const id of [...this.peers.keys()]) this.closePeer(id);
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.ctx?.close().catch(() => undefined);
+    this.ctx = null;
+    this.talking = false;
+    this.speaking.clear();
+    if (this.status !== 'unsupported') this.status = 'off';
+    this.hooks.onChange();
+  }
+
+  setTalking(on: boolean): void {
+    if (this.status !== 'on' || on === this.talking) return;
+    this.talking = on;
+    this.applySenders();
+    this.net.send({ t: 'talk', on, channel: this.channel });
+    this.hooks.onChange();
+  }
+
+  setChannel(channel: VoiceChannel): void {
+    if (channel === this.channel) return;
+    this.channel = channel;
+    if (this.talking) {
+      this.applySenders();
+      this.net.send({ t: 'talk', on: true, channel });
+    }
+    this.hooks.onChange();
+  }
+
+  refreshTeams(): void {
+    if (this.talking) this.applySenders();
+  }
+
+  handle(msg: ServerMsg): void {
+    if (this.status !== 'on') return;
+    switch (msg.t) {
+      case 'voice-peers':
+        for (const id of msg.ids) if (shouldInitiate(this.hooks.me(), id)) void this.call(id);
+        break;
+      case 'voice-join':
+        if (shouldInitiate(this.hooks.me(), msg.id)) void this.call(msg.id);
+        break;
+      case 'voice-leave':
+        this.closePeer(msg.id);
+        this.speaking.delete(msg.id);
+        this.hooks.onChange();
+        break;
+      case 'rtc':
+        void this.onSignal(msg.from, msg.data as Signal);
+        break;
+      case 'talk': {
+        const peer = this.peers.get(msg.id);
+        if (peer) {
+          peer.talking = msg.on;
+          peer.channel = msg.channel;
+        }
+        if (msg.on) this.speaking.add(msg.id);
+        else this.speaking.delete(msg.id);
+        this.hooks.onChange();
+        break;
+      }
+    }
+  }
+
+  updateGains(inMatch: boolean): void {
+    if (!this.ctx) return;
+    const me = this.hooks.me();
+    const myPos = this.hooks.positionOf(me);
+    for (const [id, peer] of this.peers) {
+      if (!peer.gain) continue;
+      let target = 1;
+      if (inMatch && peer.channel === 'near' && myPos) {
+        const p = this.hooks.positionOf(id);
+        target = p ? nearGain(Math.hypot(p.x - myPos.x, p.y - myPos.y, p.z - myPos.z)) : 0;
+      }
+      peer.gain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  private allowed(id: string): boolean {
+    if (this.channel === 'near') return true;
+    return this.hooks.teamOf(id) === this.hooks.teamOf(this.hooks.me());
+  }
+
+  private applySenders(): void {
+    const track = this.stream?.getAudioTracks()[0] ?? null;
+    for (const [id, peer] of this.peers) {
+      void peer.sender?.replaceTrack(this.talking && this.allowed(id) ? track : null).catch(() => undefined);
+    }
+  }
+
+  private makePeer(id: string): Peer {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const audio = new Audio();
+    audio.muted = true;
+    const peer: Peer = { pc, sender: null, gain: null, audio, pendingIce: [], talking: false, channel: 'team' };
+    pc.onicecandidate = (e) => {
+      if (e.candidate) this.net.send({ t: 'rtc', to: id, data: { candidate: e.candidate.toJSON() } });
+    };
+    pc.ontrack = (e) => {
+      const stream = e.streams[0] ?? new MediaStream([e.track]);
+      audio.srcObject = stream;
+      void audio.play().catch(() => undefined);
+      if (this.ctx && !peer.gain) {
+        const source = this.ctx.createMediaStreamSource(stream);
+        peer.gain = this.ctx.createGain();
+        source.connect(peer.gain).connect(this.ctx.destination);
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') this.closePeer(id);
+    };
+    this.peers.set(id, peer);
+    return peer;
+  }
+
+  private attachTrack(id: string, peer: Peer): void {
+    const track = this.stream?.getAudioTracks()[0];
+    if (!track || !this.stream) return;
+    peer.sender = peer.pc.addTrack(track, this.stream);
+    void peer.sender.replaceTrack(this.talking && this.allowed(id) ? track : null).catch(() => undefined);
+  }
+
+  private async call(id: string): Promise<void> {
+    if (this.peers.has(id)) return;
+    const peer = this.makePeer(id);
+    this.attachTrack(id, peer);
+    const offer = await peer.pc.createOffer();
+    await peer.pc.setLocalDescription(offer);
+    this.net.send({ t: 'rtc', to: id, data: { sdp: peer.pc.localDescription!.toJSON() } });
+  }
+
+  private async onSignal(from: string, data: Signal): Promise<void> {
+    if (data.sdp?.type === 'offer') {
+      if (this.peers.has(from)) this.closePeer(from);
+      const peer = this.makePeer(from);
+      await peer.pc.setRemoteDescription(data.sdp);
+      this.attachTrack(from, peer);
+      const answer = await peer.pc.createAnswer();
+      await peer.pc.setLocalDescription(answer);
+      this.net.send({ t: 'rtc', to: from, data: { sdp: peer.pc.localDescription!.toJSON() } });
+      await this.flushIce(peer);
+      return;
+    }
+    const peer = this.peers.get(from);
+    if (!peer) return;
+    if (data.sdp?.type === 'answer') {
+      await peer.pc.setRemoteDescription(data.sdp);
+      await this.flushIce(peer);
+    } else if (data.candidate) {
+      if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(data.candidate).catch(() => undefined);
+      else peer.pendingIce.push(data.candidate);
+    }
+  }
+
+  private async flushIce(peer: Peer): Promise<void> {
+    for (const c of peer.pendingIce.splice(0)) await peer.pc.addIceCandidate(c).catch(() => undefined);
+  }
+
+  private closePeer(id: string): void {
+    const peer = this.peers.get(id);
+    if (!peer) return;
+    peer.pc.close();
+    peer.gain?.disconnect();
+    peer.audio.srcObject = null;
+    this.peers.delete(id);
+  }
+}
