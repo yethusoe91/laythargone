@@ -11,6 +11,10 @@ export interface HudControls {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+function clampFlow(kmh: number): number {
+  return Math.min(2.6, Math.max(0.5, 3 - kmh * 0.1));
+}
+
 export class Hud {
   readonly controls: HudControls = { pull: false, letOut: false, steer: 0 };
   onMenu: (() => void) | null = null;
@@ -41,7 +45,7 @@ export class Hud {
       </div>
       <div class="hud-compass" data-ref="compass" title="${t('compass')}">
         <div class="c-ring" data-ref="ring"><b class="c-n">N</b><i class="c-e">E</i><i class="c-s">S</i><i class="c-w">W</i></div>
-        <div class="c-arrow" data-ref="windArrow"><span></span></div>
+        <div class="c-arrow" data-ref="windArrow"><span></span><i class="c-flow"></i><i class="c-flow"></i><i class="c-flow"></i></div>
         <div class="c-speed" data-ref="windSpeed"></div>
       </div>
       ${document.fullscreenEnabled ? `<button class="hud-fs fs-toggle" data-ref="fs" aria-label="${t('fullscreen')}" title="${t('fullscreen')} (F)">${this.fsIcon()}</button>` : ''}
@@ -53,7 +57,6 @@ export class Hud {
         <div class="g-line"><span>🧵 ${t('lineOut')}</span><b data-ref="line">0 m</b><div class="g-bar"><i data-ref="lineBar"></i></div></div>
         <div class="g-row">
           <span title="${t('altitude')}">⛰ <b data-ref="alt">0 m</b></span>
-          <span title="${t('wind')}"><i class="g-wind">➶</i> <b data-ref="wind">0 km/h</b></span>
           <span data-ref="weather" title="${esc(loc.weather)}">☀ <b>${loc.tempC}°</b></span>
         </div>
       </div>
@@ -115,7 +118,10 @@ export class Hud {
       this.refs.windArrow.classList.remove('off');
       this.refs.windArrow.style.transform = `rotate(${to}deg)`;
     }
-    if (r(kmh) !== r(c.kmh) && this.refs.windSpeed) this.refs.windSpeed.textContent = `${r(kmh)}`;
+    if (r(kmh) !== r(c.kmh) && this.refs.windSpeed) {
+      this.refs.windSpeed.innerHTML = `${r(kmh)}<small>km/h</small>`;
+      this.refs.compass?.style.setProperty('--flow', `${clampFlow(kmh).toFixed(2)}s`);
+    }
     this.compassState = { heading, wind: to ?? NaN, kmh };
   }
 
@@ -143,7 +149,6 @@ export class Hud {
     this.refs.clock.textContent = `${m}:${s}`;
     this.refs.clock.classList.toggle('low', snap.timeLeft <= 15);
     this.refs.alt.textContent = `${Math.max(0, Math.round(alt))} m`;
-    this.refs.wind.textContent = `${Math.round(windKmh)} km/h`;
     this.refs.line.textContent = `${Math.round(lineOut)} / ${maxLine} m`;
     if (snap.board) this.renderBoard(snap.board);
   }
