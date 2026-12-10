@@ -2509,3 +2509,45 @@ details.help-list summary {
     inset: 10px;
   }
 }
+
+.head-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.fs-btn {
+  width: 36px;
+  height: 34px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+}
+.hud-fs {
+  position: absolute;
+  top: var(--edge);
+  right: calc(var(--edge) + 48px);
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 18px;
+  background: var(--panel);
+  border: 1px solid var(--card-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+@media (max-width: 760px), (max-height: 520px) {
+  .hud-fs {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    right: calc(var(--edge) + 40px);
+  }
+}
+
+.fs-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

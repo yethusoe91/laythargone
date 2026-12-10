@@ -14,6 +14,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export class Hud {
   readonly controls: HudControls = { pull: false, letOut: false, steer: 0 };
   onMenu: (() => void) | null = null;
+  onFullscreen: (() => void) | null = null;
+  fsIcon: () => string = () => '';
   private el: HTMLElement;
   private room: RoomInfo | null = null;
   private me = '';
@@ -42,6 +44,7 @@ export class Hud {
         <div class="c-arrow" data-ref="windArrow"><span></span></div>
         <div class="c-speed" data-ref="windSpeed"></div>
       </div>
+      ${document.fullscreenEnabled ? `<button class="hud-fs fs-toggle" data-ref="fs" aria-label="${t('fullscreen')}" title="${t('fullscreen')} (F)">${this.fsIcon()}</button>` : ''}
       <button class="hud-menu" data-ref="menu" aria-label="${t('menu')}">☰</button>
       <div class="hud-roster" data-ref="board"></div>
       <div class="hud-feed" data-ref="feed"></div>
@@ -84,6 +87,7 @@ export class Hud {
     this.bindHold(this.refs.left, (v) => (this.controls.steer = v ? -1 : 0));
     this.bindHold(this.refs.right, (v) => (this.controls.steer = v ? 1 : 0));
     this.refs.menu.onclick = () => this.onMenu?.();
+    if (this.refs.fs) this.refs.fs.onclick = () => this.onFullscreen?.();
     setTimeout(() => this.refs.help?.classList.add('fade'), 8000);
     this.setRoom(room);
   }

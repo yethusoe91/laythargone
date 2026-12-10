@@ -154,6 +154,31 @@ function go(step: Step) {
   render();
 }
 
+const FS_ENTER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const FS_EXIT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+const fsIcon = () => (document.fullscreenElement ? FS_EXIT : FS_ENTER);
+
+function fsButton() {
+  if (!document.fullscreenEnabled) return '';
+  return `<button class="fs-btn fs-toggle" data-act="fullscreen" aria-label="${t('fullscreen')}" title="${t('fullscreen')} (F)">${fsIcon()}</button>`;
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenEnabled) return;
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => undefined);
+    return;
+  }
+  void document.documentElement
+    .requestFullscreen({ navigationUI: 'hide' })
+    .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => undefined);
+}
+
+document.addEventListener('fullscreenchange', () => {
+  document.querySelectorAll<HTMLElement>('.fs-toggle').forEach((b) => (b.innerHTML = fsIcon()));
+});
+
 function langToggle() {
   return `<button class="lang" data-act="lang">${getLang() === 'en' ? 'မြန်မာ' : 'English'}</button>`;
 }
@@ -172,7 +197,7 @@ function shell(o: Sheet) {
   const enter = shownStep !== state.step;
   shownStep = state.step;
   return `<div class="panel${o.wide ? ' wide' : ''}${o.cls ? ` ${o.cls}` : ''}${enter ? ' enter' : ''}">
-    <header class="panel-head"><h2>${o.title}</h2>${langToggle()}</header>
+    <header class="panel-head"><h2>${o.title}</h2><div class="head-tools">${fsButton()}${langToggle()}</div></header>
     <div class="panel-body">${o.body}</div>
     ${o.foot ? `<footer class="panel-foot">${o.foot}</footer>` : ''}
   </div>`;
@@ -512,7 +537,7 @@ function switchRow(): string {
 
 function renderMenu() {
   return `<div class="modal-back menu-back"><div class="panel modal menu" role="dialog" aria-modal="true">
-    <header class="panel-head"><h2>${t('menu')}</h2>${langToggle()}</header>
+    <header class="panel-head"><h2>${t('menu')}</h2><div class="head-tools">${fsButton()}${langToggle()}</div></header>
     <div class="panel-body">
       ${switchRow()}
       ${voiceMenu()}
@@ -686,6 +711,9 @@ function act(action: string) {
       voice.setOpenMic(!voice.openMic);
       render();
       break;
+    case 'fullscreen':
+      toggleFullscreen();
+      break;
     case 'placePick':
       state.placePick = true;
       render();
@@ -808,6 +836,8 @@ screens.addEventListener('click', (e) => {
   }
 });
 
+game.hud.onFullscreen = toggleFullscreen;
+game.hud.fsIcon = fsIcon;
 game.hud.onMenu = () => {
   state.menuOpen = true;
   render();
@@ -1008,6 +1038,7 @@ window.addEventListener('keydown', (e) => {
   if (typing(e) || e.repeat) return;
   if (e.code === 'KeyV') voice.setTalking(true);
   if (e.code === 'KeyM' && voice.status === 'on') voice.setOpenMic(!voice.openMic);
+  if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyB') voice.setChannel(voice.channel === 'team' ? 'near' : 'team');
 });
 window.addEventListener('keyup', (e) => {
