@@ -20,8 +20,21 @@ const SMOOTH_RATE = 25;
 const SNAP_DIST = 6;
 const STATE_SEND_MS = 50;
 const KITE_SCALE = 2.6;
-const LINE_POINTS = 18;
+const LINE_POINTS = 40;
 const UP = new THREE.Vector3(0, 1, 0);
+const LINE_MINE = 3;
+const LINE_OTHER = 2.2;
+const LINE_TOUCH = 4;
+
+function smoothEdges(mat: LineMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'gl_FragColor = vec4( diffuseColor.rgb, alpha );',
+      'float edge = fwidth( vUv.x );\n\t\t\talpha *= 1.0 - smoothstep( 1.0 - 1.5 * edge, 1.0, abs( vUv.x ) );\n\t\t\tgl_FragColor = vec4( diffuseColor.rgb, alpha );',
+    );
+  };
+  mat.customProgramCacheKey = () => 'smooth-line';
+}
 const ARM_UP = 2.1;
 const ARM_DOWN = 0.15;
 
@@ -728,7 +741,7 @@ export class Game {
     setScrape(on);
     const line = this.visuals.get(this.me)?.line.material;
     line?.color.set(on ? '#ff7a5c' : '#ffffff');
-    if (line) line.linewidth = on ? 3.2 : 2.2;
+    if (line) line.linewidth = on ? LINE_TOUCH : LINE_MINE;
     if (on) navigator.vibrate?.(30);
   }
 
@@ -738,7 +751,8 @@ export class Game {
     const geo = new LineGeometry();
     geo.setPositions(new Float32Array(LINE_POINTS * 3));
     const mine = p.id === this.me;
-    const mat = new LineMaterial({ color: mine ? '#ffffff' : '#f4efe6', linewidth: mine ? 2.2 : 1.5, transparent: true, opacity: mine ? 0.95 : 0.75, worldUnits: false });
+    const mat = new LineMaterial({ color: mine ? '#ffffff' : '#f4efe6', linewidth: mine ? LINE_MINE : LINE_OTHER, transparent: true, opacity: mine ? 0.95 : 0.75, worldUnits: false });
+    smoothEdges(mat);
     mat.resolution.copy(this.lineResolution);
     const line = new Line2(geo, mat);
     line.frustumCulled = false;
