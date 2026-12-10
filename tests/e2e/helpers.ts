@@ -1,7 +1,14 @@
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+
+const open: BrowserContext[] = [];
+
+export async function closeAll(): Promise<void> {
+  await Promise.all(open.splice(0).map((c) => c.close()));
+}
 
 export async function newPlayer(browser: Browser, name: string, opts: { place?: string; viewport?: { width: number; height: number }; device?: Record<string, unknown> } = {}): Promise<Page> {
   const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1100, height: 680 }, ...(opts.device ?? {}) });
+  open.push(ctx);
   await ctx.addInitScript(() => {
     localStorage.setItem('installHidden', '1');
     localStorage.setItem('tipsSeen', '["letout","cut","wind","voice"]');

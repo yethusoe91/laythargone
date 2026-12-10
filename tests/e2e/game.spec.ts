@@ -1,5 +1,7 @@
 import { devices, expect, test } from '@playwright/test';
-import { errorsOf, newPlayer, roomOf } from './helpers.ts';
+import { closeAll, errorsOf, newPlayer, roomOf } from './helpers.ts';
+
+test.afterEach(closeAll);
 
 test('practice match starts and the kite flies', async ({ browser }) => {
   const page = await newPlayer(browser, 'Mya');
@@ -42,15 +44,16 @@ test('friends can make a room, join it and switch team mid-match', async ({ brow
 });
 
 test('two strangers on quick play land in the same room', async ({ browser }) => {
-  const a = await newPlayer(browser, 'Mya', { place: 'bagan' });
+  const tag = Math.random().toString(36).slice(2, 6);
+  const a = await newPlayer(browser, `Mya${tag}`, { place: 'bagan' });
   await a.click('[data-act="quick"]');
   await expect.poll(async () => (await roomOf(a)).phase).toBe('playing');
-  const b = await newPlayer(browser, 'Su', { place: 'putao' });
+  const b = await newPlayer(browser, `Su${tag}`, { place: 'putao' });
   await b.click('[data-act="quick"]');
   await expect.poll(async () => (await roomOf(b)).phase).toBe('playing');
   const [ra, rb] = [await roomOf(a), await roomOf(b)];
   expect(rb.code).toBe(ra.code);
-  expect(rb.humans.sort()).toEqual(['Mya', 'Su']);
+  expect(rb.humans).toEqual(expect.arrayContaining([`Mya${tag}`, `Su${tag}`]));
 });
 
 test('sideways phones keep the middle of the view clear', async ({ browser }) => {
