@@ -260,3 +260,27 @@ describe('kite launch', () => {
     expect(short.every((p) => p.kite.alive && p.kite.wear === 0)).toBe(true);
   });
 });
+
+describe('crosswind', () => {
+  it('pushes sideways only when the wind blows across the view', async () => {
+    const { crosswind } = await import('../shared/sim.ts');
+    expect(crosswind(270, 0, 1)).toBeGreaterThan(0);
+    expect(crosswind(90, 0, 1)).toBeLessThan(0);
+    expect(Math.abs(crosswind(180, 0, 1))).toBeLessThan(1e-9);
+    expect(Math.abs(crosswind(0, 0, 1))).toBeLessThan(1e-9);
+    expect(crosswind(null, 0, 1)).toBe(0);
+  });
+
+  it('drifts an idle kite but steering can hold it', async () => {
+    const { newKite, stepKite, crosswind, START_LINE } = await import('../shared/sim.ts');
+    const cross = crosswind(270, 0, 1.4);
+    const idle = { ...newKite(() => 0.5, START_LINE), phi: 0, heading: 0, spinDir: 1 };
+    const calm = { ...idle };
+    for (let i = 0; i < 200; i++) {
+      stepKite(idle, { steer: 0, pull: false, letOut: false }, 0.05, 1.4, 120, cross);
+      stepKite(calm, { steer: 0, pull: false, letOut: false }, 0.05, 1.4, 120, 0);
+    }
+    expect(idle.phi - calm.phi).toBeGreaterThan(0.08);
+    expect(idle.phi - calm.phi).toBeLessThan(0.5);
+  });
+});

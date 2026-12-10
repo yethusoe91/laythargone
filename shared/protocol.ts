@@ -72,6 +72,7 @@ export interface Snapshot {
   time: number;
   timeLeft: number;
   wind: number;
+  cross?: number;
   scores: { blue: number; red: number };
   kites: KiteSnap[];
   touch: [string, string][];

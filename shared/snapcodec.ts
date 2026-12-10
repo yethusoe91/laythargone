@@ -7,6 +7,7 @@ const ANGLE = 10000;
 const LEN = 10;
 const WIND = 1000;
 const WEAR = 250;
+const CROSS = 1000000;
 
 const FLAG_ALIVE = 1;
 const FLAG_PULL = 2;
@@ -19,7 +20,7 @@ const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi
 export function encodeSnapshot(s: Snapshot, slotOf: (id: string) => number | undefined): Uint8Array {
   const kites = s.kites.filter((k) => slotOf(k[0]) !== undefined);
   const touch = s.touch.filter(([a, b]) => slotOf(a) !== undefined && slotOf(b) !== undefined);
-  const buf = new ArrayBuffer(HEADER + kites.length * PER_KITE + 1 + touch.length * 4);
+  const buf = new ArrayBuffer(HEADER + kites.length * PER_KITE + 1 + touch.length * 4 + 2);
   const v = new DataView(buf);
   let o = 0;
   v.setUint8(o, VERSION);
@@ -49,6 +50,7 @@ export function encodeSnapshot(s: Snapshot, slotOf: (id: string) => number | und
     v.setUint16(o + 2, slotOf(b)!, true);
     o += 4;
   }
+  v.setInt16(o, clampInt((s.cross ?? 0) * CROSS, -32768, 32767), true);
   return new Uint8Array(buf);
 }
 
@@ -93,5 +95,6 @@ export function decodeSnapshot(data: ArrayBuffer, idOf: (slot: number) => string
     const b = idOf(v.getUint16(o + 2, true));
     if (a !== undefined && b !== undefined) snap.touch.push([a, b]);
   }
+  if (o + 2 <= v.byteLength) snap.cross = v.getInt16(o, true) / CROSS;
   return snap;
 }

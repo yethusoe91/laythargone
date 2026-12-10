@@ -11,6 +11,10 @@ import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpe
 import { animateScenery, buildScenery, disposeTree } from './scenery.ts';
 
 const INTERP_DELAY = 0.12;
+const INTERP_MAX = 0.3;
+const EXTRAPOLATE = 0.12;
+const SMOOTH_RATE = 25;
+const SNAP_DIST = 6;
 const STATE_SEND_MS = 50;
 const KITE_SCALE = 2.6;
 const LINE_POINTS = 18;
@@ -231,6 +235,8 @@ export class Game {
   private me = '';
   private buf: { t: number; kites: Map<string, KiteSnap> }[] = [];
   private clockOffset = 0;
+  private lateEst = 0;
+  private interpDelay = INTERP_DELAY;
   private span = { a: new Map<string, KiteSnap>(), b: new Map<string, KiteSnap>(), f: 0 };
   private pred: KiteState | null = null;
   private predLife = -1;
@@ -702,6 +708,9 @@ export class Game {
     } else {
       this.clockOffset = Math.min(local - s.time, this.clockOffset + 0.0005);
     }
+    this.lateEst = Math.max(local - s.time - this.clockOffset, this.lateEst * 0.995);
+    const want = clamp(0.06 + this.lateEst * 1.2, INTERP_DELAY, INTERP_MAX);
+    this.interpDelay += (want - this.interpDelay) * 0.05;
     const kites = new Map(s.kites.map((k) => [k[0], k]));
     this.buf.push({ t: s.time, kites });
     if (this.buf.length > 40) this.buf.shift();
@@ -785,11 +794,19 @@ export class Game {
       this.span = { a: empty, b: empty, f: 0 };
       return;
     }
-    const rt = performance.now() / 1000 - this.clockOffset - INTERP_DELAY;
-    let i = buf.length - 1;
+    const rt = performance.now() / 1000 - this.clockOffset - this.interpDelay;
+    const last = buf.length - 1;
+    if (last > 0 && rt >= buf[last].t) {
+      const a = buf[last - 1];
+      const b = buf[last];
+      const gap = b.t - a.t;
+      this.span = { a: a.kites, b: b.kites, f: gap > 0 ? Math.min((rt - a.t) / gap, 1 + EXTRAPOLATE / gap) : 1 };
+      return;
+    }
+    let i = last;
     while (i > 0 && buf[i].t > rt) i--;
     const a = buf[i];
-    const b = buf[Math.min(i + 1, buf.length - 1)];
+    const b = buf[Math.min(i + 1, last)];
     this.span = { a: a.kites, b: b.kites, f: b.t > a.t ? clamp((rt - a.t) / (b.t - a.t), 0, 1) : 0 };
   }
 
@@ -820,7 +837,7 @@ export class Game {
   private stepPrediction(now: number, dt: number, maxLine: number) {
     const p = this.pred;
     if (!p?.alive || !this.lastSnap) return;
-    stepKite(p, this.currentInput(), dt, this.lastSnap.wind, maxLine);
+    stepKite(p, this.currentInput(), dt, this.lastSnap.wind, maxLine, this.lastSnap.cross ?? 0);
     if (now - this.lastStateSent < STATE_SEND_MS) return;
     this.lastStateSent = now;
     this.onState?.({ life: this.predLife, phi: p.phi, theta: p.theta, len: p.len, heading: p.heading, pulling: p.pulling, letOut: p.lettingOut });
@@ -925,7 +942,10 @@ export class Game {
 
       if (st.alive) {
         const p = kitePosition(v.info.anchor, st);
-        v.pos.set(p.x, p.y, p.z);
+        const mine = v.info.id === this.me;
+        const jump = (v.pos.x - p.x) ** 2 + (v.pos.y - p.y) ** 2 + (v.pos.z - p.z) ** 2 > SNAP_DIST * SNAP_DIST;
+        if (mine || jump || !v.kite.visible) v.pos.set(p.x, p.y, p.z);
+        else v.pos.lerp(tmp.set(p.x, p.y, p.z), 1 - Math.exp(-dt * SMOOTH_RATE));
         v.heading = st.heading;
         this.orientKite(v, st.phi, st.theta, st.heading, time);
         if (v.flyer) v.flyer.rotation.y = Math.atan2(-(p.x - v.info.anchor.x), -(p.z - v.info.anchor.z));

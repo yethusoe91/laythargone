@@ -47,6 +47,13 @@ export const MIN_LINE = 12;
 export const START_LINE = 34;
 export const LAUNCH_LINE = MIN_LINE;
 export const SAFE_LINE = 20;
+export const CROSS_DRIFT = 0.018;
+
+export function crosswind(windFromDeg: number | null | undefined, facingDeg: number, wind: number): number {
+  if (windFromDeg === null || windFromDeg === undefined || !Number.isFinite(windFromDeg)) return 0;
+  const rel = ((windFromDeg + 180 - facingDeg) * Math.PI) / 180;
+  return CROSS_DRIFT * Math.sin(rel) * wind;
+}
 export const CONTACT_DIST = 1.0;
 export const HOOK_RELEASE_DIST = 2;
 export const VIEW_CONTACT = 0.012;
@@ -133,7 +140,7 @@ export function kitePosition(anchor: Vec3, k: Pick<KiteState, 'phi' | 'theta' | 
   };
 }
 
-export function stepKite(k: KiteState, input: PlayerInput, dt: number, wind: number, maxLine: number): void {
+export function stepKite(k: KiteState, input: PlayerInput, dt: number, wind: number, maxLine: number, cross = 0): void {
   if (!k.alive) return;
   const steer = clamp(input.steer || 0, -1, 1);
   const pull = !!input.pull;
@@ -164,6 +171,7 @@ export function stepKite(k: KiteState, input: PlayerInput, dt: number, wind: num
   k.phi += Math.sin(k.heading) * ang;
   k.theta += Math.cos(k.heading) * ang;
   k.phi -= k.phi * 0.04 * dt;
+  k.phi += cross * dt * (pull ? 0.5 : 1);
 
   k.phi = clamp(k.phi, -PHI_LIMIT, PHI_LIMIT);
   k.theta = clamp(k.theta, THETA_MIN, THETA_MAX);

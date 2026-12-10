@@ -56,3 +56,14 @@ describe('binary snapshot', () => {
     expect(out.touch).toEqual([]);
   });
 });
+
+describe('binary snapshot crosswind', () => {
+  it('carries crosswind and still reads buffers without it', () => {
+    const withCross = encodeSnapshot({ ...snap, cross: -0.0123 }, (id) => slots.get(id));
+    expect(decodeSnapshot(withCross.buffer as ArrayBuffer, (n) => ids.get(n))!.cross).toBeCloseTo(-0.0123, 5);
+    const old = withCross.slice(0, withCross.byteLength - 2);
+    const out = decodeSnapshot(old.buffer as ArrayBuffer, (n) => ids.get(n))!;
+    expect(out.cross).toBeUndefined();
+    expect(out.kites).toHaveLength(2);
+  });
+});

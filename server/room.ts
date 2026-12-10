@@ -23,6 +23,7 @@ import {
   botThink,
   cutKite,
   newKite,
+  crosswind,
   START_LINE,
   LAUNCH_LINE,
   pointsForStreak,
@@ -101,6 +102,7 @@ export class Room {
   time = 0;
   timeLeft: number;
   wind = 1;
+  cross = 0;
   winner: RoomInfo['winner'] = null;
   voice = new Set<string>();
   touch: [string, string][] = [];
@@ -272,6 +274,7 @@ export class Room {
     const { base, swing } = gameWind(loc.windBase, liveWeather(loc.id));
     const kmh = base + swing * Math.sin(this.time / 17) + (swing / 2) * Math.sin(this.time / 5.3);
     this.wind = kmh / 18;
+    this.cross = crosswind(liveWeather(loc.id)?.dir, loc.facing, this.wind) * (0.85 + 0.15 * Math.sin(this.time / 7));
 
     const all = [...this.players.values()];
     for (const p of all) {
@@ -286,7 +289,7 @@ export class Room {
       if (p.dummy) continue;
       if (!p.bot && !p.away && p.reportedAt >= 0 && this.time - p.reportedAt < CLIENT_STATE_TIMEOUT) continue;
       const input = (p.bot || p.away) && p.memory ? botThink(p, all, this.time, p.memory, this.rng) : p.input;
-      stepKite(p.kite, input, dt, this.wind, p.maxLine);
+      stepKite(p.kite, input, dt, this.wind, p.maxLine, this.cross);
     }
 
     const hooked = this.touch;
@@ -343,6 +346,7 @@ export class Room {
       time: r(this.time),
       timeLeft: Math.ceil(this.timeLeft),
       wind: r(this.wind),
+      cross: Math.round(this.cross * 100000) / 100000,
       scores: { ...this.scores },
       kites: [...this.players.values()].map((p) => [
         p.id,
