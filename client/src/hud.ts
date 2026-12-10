@@ -68,7 +68,7 @@ export class Hud {
       <div class="hud-safe" data-ref="safe">🛡 ${t('safeLine')}</div>
       <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span>${t('touchingSub')}</span></div>
       <div class="hud-pointer" data-ref="pointer"><i class="arrow">➤</i><span data-ref="pointerLabel"></span></div>
-      <div class="hud-coach" data-ref="coach" hidden><small data-ref="coachStep"></small><div data-ref="coachText"></div></div>
+      <div class="hud-coach" data-ref="coach" hidden><span class="coach-icon">💡</span><div data-ref="coachText"></div><small data-ref="coachStep"></small></div>
       <div class="hud-help" data-ref="help">${t('helpShort')}</div>
       <div class="hud-rotate${sessionStorage.getItem('rotateSeen') ? ' gone' : ''}" data-ref="rotate"><span>📱↻</span><p>${t('rotate')}</p><button data-ref="rotateX" aria-label="close">✕</button></div>`;
     const pips = (n: number) => Array.from({ length: n }, () => '<i></i>').join('');
@@ -117,6 +117,10 @@ export class Hud {
     }
     if (r(kmh) !== r(c.kmh) && this.refs.windSpeed) this.refs.windSpeed.textContent = `${r(kmh)}`;
     this.compassState = { heading, wind: to ?? NaN, kmh };
+  }
+
+  highlight(ref: string, on: boolean): void {
+    this.refs[ref]?.classList.toggle('pulse', on);
   }
 
   setRoom(room: RoomInfo): void {
@@ -207,7 +211,7 @@ export class Hud {
     if (!el) return;
     el.hidden = !html;
     if (!html) return;
-    const stepText = step ? t('step', { n: step, m: total }) : '';
+    const stepText = step ? `${step}/${total}` : '';
     if (this.refs.coachText.innerHTML !== html) {
       this.refs.coachText.innerHTML = html;
       el.classList.remove('pop');

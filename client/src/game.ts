@@ -214,6 +214,25 @@ function weakDevice(): boolean {
   return TOUCH && ((navigator.hardwareConcurrency || 8) <= 4 || (mem !== undefined && mem <= 4));
 }
 
+type TipId = 'letout' | 'cut' | 'wind' | 'voice';
+const TIP_ORDER: TipId[] = ['letout', 'cut', 'wind', 'voice'];
+const TIPS_KEY = 'tipsSeen';
+function tipsSeen(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(TIPS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+function markTipSeen(id: TipId) {
+  const seen = tipsSeen();
+  if (!seen.includes(id)) localStorage.setItem(TIPS_KEY, JSON.stringify([...seen, id]));
+}
+export function resetTips() {
+  localStorage.removeItem(TIPS_KEY);
+  localStorage.removeItem('practiced');
+}
+
 export class Game {
   readonly hud: Hud;
   onInput: ((input: PlayerInput) => void) | null = null;
@@ -266,6 +285,10 @@ export class Game {
   private low = this.gfx === 'low' || (this.gfx === 'auto' && weakDevice());
   private fpsWindow = { start: 0, frames: 0 };
   private coachStep = 0;
+  voiceOn = false;
+  private tipId: TipId | null = null;
+  private tipSince = 0;
+  private tipGapUntil = 0;
   private coachAcc = 0;
   private coachDoneAt = 0;
 
@@ -949,7 +972,7 @@ export class Game {
       if (this.lastSnap && this.lastSnap !== this.hudSnap) {
         this.hudSnap = this.lastSnap;
         this.hud.update(this.lastSnap, meV.pos.y - (this.loc?.standHeight ?? 0), st?.len ?? 0, meV.info.maxLine, this.lastSnap.wind * 18);
-        this.hud.setSafe(!!st?.alive && st.len < SAFE_LINE && !this.room?.settings.practice);
+        this.hud.setSafe(!!st?.alive && st.len < SAFE_LINE && !this.room?.settings.practice && this.tipId !== 'letout');
         this.hud.setCompass(this.viewBearing(), this.liveHere()?.dir ?? null, this.lastSnap.wind * 18);
       }
     } else {
@@ -1051,7 +1074,7 @@ export class Game {
   }
 
   private updateCoach(now: number, dt: number) {
-    if (!this.room?.settings.practice) return this.hud.coach(null);
+    if (!this.room?.settings.practice) return this.updateTips(now);
     const input = this.currentInput();
     const alive = !!this.kiteState(this.me)?.alive;
     const step = this.coachStep;
@@ -1071,6 +1094,43 @@ export class Game {
     if (this.coachStep === 5 && now - this.coachDoneAt > 7000) return this.hud.coach(null);
     const keys: Key[] = TOUCH ? ['coach1t', 'coach2t', 'coach3t', 'coach4', 'coach5', 'coach6'] : ['coach1', 'coach2', 'coach3', 'coach4', 'coach5', 'coach6'];
     this.hud.coach(t(keys[this.coachStep]), this.coachStep < 5 ? this.coachStep + 1 : 0, 5);
+  }
+
+  private updateTips(now: number) {
+    const room = this.room;
+    const st = this.kiteState(this.me);
+    if (!room || !st) return this.hud.coach(null);
+    const seen = tipsSeen();
+    const humans = room.players.filter((p) => !p.bot).length;
+    const cross = Math.abs(this.lastSnap?.cross ?? 0);
+    const wanted: Record<TipId, boolean> = {
+      letout: st.alive && st.len < SAFE_LINE,
+      cut: st.alive && st.len >= SAFE_LINE,
+      wind: st.alive && st.len >= SAFE_LINE && cross > 0.005,
+      voice: humans > 1 && !this.voiceOn,
+    };
+    if (this.tipId) {
+      const shown = now - this.tipSince;
+      const done =
+        (this.tipId === 'letout' && !wanted.letout && shown > 1500) ||
+        (this.tipId === 'cut' && (this.touchingNow || shown > 9000)) ||
+        (this.tipId === 'wind' && shown > 8000) ||
+        (this.tipId === 'voice' && (this.voiceOn || shown > 8000));
+      if (done) {
+        markTipSeen(this.tipId);
+        this.tipId = null;
+        this.tipGapUntil = now + 2500;
+        this.hud.highlight('compass', false);
+        return this.hud.coach(null);
+      }
+    } else if (now > this.tipGapUntil) {
+      this.tipId = TIP_ORDER.find((id) => !seen.includes(id) && wanted[id]) ?? null;
+      this.tipSince = now;
+    }
+    if (!this.tipId) return this.hud.coach(null);
+    this.hud.highlight('compass', this.tipId === 'wind');
+    const key: Key = this.tipId === 'letout' ? (TOUCH ? 'tipLetoutT' : 'tipLetout') : this.tipId === 'cut' ? 'tipCut' : this.tipId === 'wind' ? 'tipWind' : 'tipVoice';
+    this.hud.coach(t(key), TIP_ORDER.indexOf(this.tipId) + 1, TIP_ORDER.length);
   }
 
   private placeTags(tags: { v: KiteVisual; x: number; y: number; depth: number }[]) {

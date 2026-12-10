@@ -22,7 +22,7 @@ import { BOT_LEVELS } from '../../shared/protocol.ts';
 import type { BotLevel, LiveWeather, RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
 import { weatherIcon } from '../../shared/weather.ts';
 import * as sfx from './sfx.ts';
-import { Game, type Gfx } from './game.ts';
+import { Game, resetTips, type Gfx } from './game.ts';
 import { getLang, setLang, t, type Key } from './i18n.ts';
 import { drawKitePreview } from './kiteArt.ts';
 import { Net } from './net.ts';
@@ -41,7 +41,10 @@ const voice = new Voice(net, {
   me: () => state.me,
   teamOf: (id) => state.room?.players.find((p) => p.id === id)?.team,
   positionOf: (id) => game.positionOf(id),
-  onChange: () => renderVoice(),
+  onChange: () => {
+    game.voiceOn = voice.status === 'on';
+    renderVoice();
+  },
 });
 
 const params = new URLSearchParams(location.search);
@@ -413,11 +416,12 @@ function renderPlay() {
   const loc = findLocation(state.locationId);
   const err = state.error && !state.mode ? `<p class="error">${esc(state.error)}</p>` : '';
   const tiles = MODES.map(([mode, icon, title, note]) => `<button class="mode" data-mode="${mode}"><span class="mode-icon">${icon}</span><b>${t(title)}</b><small>${t(note)}</small><span class="mode-go">→</span></button>`).join('');
+  const hint = localStorage.getItem('practiced') ? '' : `<p class="play-hint">💡 ${t('playHint')}</p>`;
   return shell({
     title: t('howPlay'),
     wide: true,
     cls: 'play-sheet',
-    body: `${err}<div class="modes">${tiles}</div>`,
+    body: `${err}${hint}<div class="modes${hint ? ' suggest' : ''}">${tiles}</div>`,
     foot: `<button data-act="toKite">← ${t('back')}</button><button class="foot-note link" data-act="toPlace">📍 <b>${esc(loc.name)}</b> · ${t('change')}</button>`,
   });
 }
@@ -538,6 +542,8 @@ function switchRow(): string {
   return `<label>${t('team')}</label><div class="switch-row"><button data-act="switch"${ok ? '' : ' disabled'}>⇄ ${t('switchTo', { team: t(other) })}</button>${ok ? '' : `<small class="note">${t('switchBlocked')}</small>`}</div>`;
 }
 
+let tipsNote = false;
+
 function renderMenu() {
   return `<div class="modal-back menu-back"><div class="panel modal menu" role="dialog" aria-modal="true">
     <header class="panel-head"><h2>${t('menu')}</h2><div class="head-tools">${fsButton()}${langToggle()}</div></header>
@@ -545,7 +551,7 @@ function renderMenu() {
       ${switchRow()}
       ${voiceMenu()}
       <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
-      <div class="chips stats-chip"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button></div>
+      <div class="chips stats-chip"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button><button class="chip" data-act="tipsAgain">💡 ${t('tipsAgain')}</button></div>${tipsNote ? `<p class="note">${t('tipsReset')}</p>` : ''}
       ${findLocation(state.room?.settings.location ?? '').real ? `<p class="osm-credit">${OSM_CREDIT}</p>` : ''}
       <details class="help-list"><summary>${t('controls')}</summary><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></details>
     </div>
@@ -667,6 +673,7 @@ function act(action: string) {
       go('play');
       break;
     case 'practice':
+      localStorage.setItem('practiced', '1');
       net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), practice: true }, team: 'blue' });
       break;
     case 'solo':
@@ -702,6 +709,11 @@ function act(action: string) {
       break;
     case 'start':
       net.send({ t: 'start' });
+      break;
+    case 'tipsAgain':
+      resetTips();
+      tipsNote = true;
+      render();
       break;
     case 'stats':
       setStats(!statsOn);
@@ -843,6 +855,7 @@ screens.addEventListener('click', (e) => {
 game.hud.onFullscreen = toggleFullscreen;
 game.hud.fsIcon = fsIcon;
 game.hud.onMenu = () => {
+  tipsNote = false;
   state.menuOpen = true;
   render();
 };
@@ -863,6 +876,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape' && state.step === 'game') {
+    tipsNote = false;
     state.menuOpen = !state.menuOpen;
     render();
   }

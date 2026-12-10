@@ -2621,3 +2621,97 @@ details.help-list summary {
   border: 1px solid rgba(232, 176, 75, 0.4);
   border-radius: 999px;
 }
+
+.play-hint {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(232, 176, 75, 0.14);
+  border: 1px dashed var(--card-border);
+  color: var(--text);
+  font-weight: 600;
+}
+.modes.suggest .mode[data-mode='practice'] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(232, 176, 75, 0.25);
+  animation: suggest 2s ease-in-out infinite;
+}
+@keyframes suggest {
+  50% {
+    box-shadow: 0 0 0 7px rgba(232, 176, 75, 0.12);
+  }
+}
+.hud-compass.pulse {
+  animation: suggest 1.2s ease-in-out infinite;
+  border-color: var(--gold);
+}
+
+.hud-coach {
+  top: 84px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 7px 10px 7px 12px;
+  border-radius: 999px;
+  background: rgba(30, 14, 9, 0.82);
+  border: 1px solid var(--card-border);
+  border-left: 3px solid var(--gold);
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.hud-coach[hidden] {
+  display: none;
+}
+.coach-icon {
+  flex: none;
+  font-size: 15px;
+}
+.hud-coach small {
+  flex: none;
+  order: 2;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(232, 176, 75, 0.2);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.hud-coach small:empty {
+  display: none;
+}
+.hud-coach b {
+  color: var(--gold);
+}
+.hud-coach kbd {
+  border: 1px solid rgba(232, 176, 75, 0.6);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  padding: 0 4px;
+}
+@media (max-width: 760px), (max-height: 520px) {
+  .hud-coach {
+    top: auto;
+    bottom: 168px;
+    border-radius: 16px;
+    max-width: calc(100vw - 24px);
+    font-size: 12px;
+    padding: 6px 9px 6px 10px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .hud-coach {
+    top: auto;
+    bottom: 92px;
+    max-width: min(440px, calc(100vw - 340px));
+  }
+}
