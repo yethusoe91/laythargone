@@ -6,3 +6,5 @@ build
 deploy/
 .cache/
 .data/
+test-results/
+playwright-report/
