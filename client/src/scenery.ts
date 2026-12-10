@@ -1298,6 +1298,34 @@ function realDeck(group: THREE.Group, pts: [number, number][], y: number) {
   }
 }
 
+function boardwalk(group: THREE.Group, anchors: { x: number; z: number }[], turn: number, y: number) {
+  const sx = Math.cos(turn);
+  const sz = Math.sin(turn);
+  const fx = Math.sin(turn);
+  const fz = -Math.cos(turn);
+  const along = anchors.map((a) => a.x * sx + a.z * sz);
+  const lo = Math.min(...along) - 8;
+  const hi = Math.max(...along) + 8;
+  const depth = (anchors.reduce((s, a) => s + a.x * fx + a.z * fz, 0) / anchors.length);
+  const width = hi - lo;
+  const mid = (lo + hi) / 2;
+  const cx = sx * mid + fx * (depth - 1);
+  const cz = sz * mid + fz * (depth - 1);
+  const wood = lambert('#8a6440', { flat: true });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.3, 14), wood);
+  deck.position.set(cx, y - 0.15, cz);
+  deck.rotation.y = -turn;
+  group.add(deck);
+  const postMat = lambert('#5e4228');
+  for (let d = lo; d <= hi; d += 4) {
+    for (const off of [-6.6, 6.6]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.4, 0.3), postMat);
+      post.position.set(sx * d + fx * (depth - 1 + off), y - 1.3, sz * d + fz * (depth - 1 + off));
+      group.add(post);
+    }
+  }
+}
+
 function inPoly(x: number, z: number, pts: [number, number][]) {
   let c = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -1355,7 +1383,16 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
   tg.computeVertexNormals();
   g.add(new THREE.Mesh(tg, lambert(loc.ground, { flat: true })));
 
-  for (const a of anchors) flyerSpot(g, a.x, a.z, 0, loc.scenery, rng);
+  const waters = data.water.map((w) => {
+    const pts = pairs(w.p);
+    const xs = pts.map((p) => p[0]);
+    const zs = pts.map((p) => p[1]);
+    return { pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  const wet = (x: number, z: number) => waters.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && inPoly(x, z, w.pts));
+  const soaked = anchors.filter((a) => wet(a.x, a.z) || wet(a.x, a.z + 4));
+  if (soaked.length) boardwalk(g, anchors, turn, Math.max(...anchors.map((a) => ground(a.x, a.z))) + 0.45);
+  for (const a of anchors) if (!soaked.includes(a)) flyerSpot(g, a.x, a.z, 0, loc.scenery, rng);
 
   const grass = lambert('#5f9a45');
   const wood = lambert('#3f7a3a');
@@ -1463,13 +1500,6 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
   }
   for (const wall of data.walls) realWall(g, pairs(wall), ground);
 
-  const waters = data.water.map((w) => {
-    const pts = pairs(w.p);
-    const xs = pts.map((p) => p[0]);
-    const zs = pts.map((p) => p[1]);
-    return { pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
-  });
-  const wet = (x: number, z: number) => waters.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && inPoly(x, z, w.pts));
   const palms = ['ubein', 'beach', 'cove', 'kohdoot', 'jetty'].includes(loc.scenery);
   for (let i = 0; i < 260 * treeShare; i++) {
     const a = rng() * Math.PI * 2;
