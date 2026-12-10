@@ -25,6 +25,7 @@ import * as sfx from './sfx.ts';
 import { Game, resetTips, type Gfx } from './game.ts';
 import { getLang, LANGS, setLang, t, type Key, type Lang } from './i18n.ts';
 import { isSoundOn, setSound } from './sfx.ts';
+import { activeEvent, EVENTS, type FestivalEvent } from '../../shared/events.ts';
 import { windDifficulty } from '../../shared/sim.ts';
 import { MAX_GAME_WIND, MIN_GAME_WIND } from '../../shared/weather.ts';
 
@@ -302,7 +303,21 @@ function placeWeather(l: LocationDef) {
 
 const OSM_CREDIT = 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 
-const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5);
+const EVENT = activeEvent();
+const unlocked: string[] = JSON.parse(localStorage.getItem('unlocked') || '[]');
+if (EVENT && !unlocked.includes(EVENT.pattern)) {
+  unlocked.push(EVENT.pattern);
+  localStorage.setItem('unlocked', JSON.stringify(unlocked));
+}
+const eventName = (e: FestivalEvent) => e.name[getLang()];
+
+function eventBanner(): string {
+  if (!EVENT) return '';
+  const place = findLocation(EVENT.place);
+  return `<div class="event-banner"><span class="ev-icon">${EVENT.icon}</span><div><b>${esc(eventName(EVENT))}</b><small>${t('eventUnlocked', { pattern: PATTERN_NAMES[EVENT.pattern] })} · ${t('eventFeatured', { place: place.name })}</small></div></div>`;
+}
+
+const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5).sort((a, b) => Number(b.id === EVENT?.place) - Number(a.id === EVENT?.place));
 
 function placeCards(selected: string) {
   return PLACE_ORDER.map(
@@ -311,6 +326,7 @@ function placeCards(selected: string) {
       <b>${esc(l.name)}</b><span class="my">${esc(l.nameMy)}</span>
       <small>📍 ${esc(l.area)}</small>
       ${placeWeather(l)}
+      ${l.id === EVENT?.place ? `<span class="diff-chip featured">${EVENT.icon} ${t('featured')}</span>` : ''}
     </button>`,
   ).join('');
 }
@@ -332,7 +348,7 @@ function renderPlace() {
     title: brand(),
     wide: true,
     cls: 'place-sheet',
-    body: `${installBar()}<h3 class="section-title">${t('pickPlace')}</h3><div class="places">${cards}</div><p class="osm-credit">${OSM_CREDIT}</p>`,
+    body: `${installBar()}${eventBanner()}<h3 class="section-title">${t('pickPlace')}</h3><div class="places">${cards}</div><p class="osm-credit">${OSM_CREDIT}</p>`,
     foot: `<span class="foot-note">📍 <b>${esc(loc.name)}</b></span><button class="primary" data-act="toName">${t('next')} →</button>`,
   });
 }
@@ -353,11 +369,18 @@ function swatches(which: 'primary' | 'secondary' | 'accent') {
 const KITE_TABS = ['shape', 'pattern', 'colours', 'string'] as const;
 type KiteTab = (typeof KITE_TABS)[number];
 
+const PATTERN_NAMES: Record<string, string> = { quarters: 'Four blocks', cross: 'Cross', moon: 'Moon & drop', face: 'Face', rays: 'Rays', stripes: 'Stripes', spots: 'Spots', solid: 'Plain', checker: 'Checker', zigzag: 'Zigzag', peacock: 'Peacock', sun: 'Sun', stars: 'Stars', waves: 'Waves', halves: 'Halves', sash: 'Sash', fireworks: 'Fireworks', water: 'Thingyan water', lantern: 'Lanterns', balloon: 'Fire balloons' };
+
+function patternChip(p: string, sel: boolean): string {
+  const fest = EVENTS.find((e) => e.pattern === p);
+  if (fest && !unlocked.includes(p)) return `<button class="chip locked" disabled title="${esc(t('unlocksDuring', { event: eventName(fest) }))}">🔒 ${PATTERN_NAMES[p]}</button>`;
+  return `<button class="chip${sel ? ' sel' : ''}${fest ? ' festival' : ''}" data-pattern="${p}">${fest ? `${fest.icon} ` : ''}${PATTERN_NAMES[p]}</button>`;
+}
+
 function renderKite() {
   const k = state.kite;
   const stats = stringStats(k.strength);
   const shapeNames: Record<string, string> = { fighter: 'Fighter', hexagon: 'Hexagon', diamond: 'Diamond', butterfly: 'Butterfly', bird: 'Bird', delta: 'Delta', star: 'Star', heart: 'Heart', fish: 'Fish', crescent: 'Crescent', rokkaku: 'Rokkaku', lotus: 'Lotus' };
-  const patternNames: Record<string, string> = { quarters: 'Four blocks', cross: 'Cross', moon: 'Moon & drop', face: 'Face', rays: 'Rays', stripes: 'Stripes', spots: 'Spots', solid: 'Plain', checker: 'Checker', zigzag: 'Zigzag', peacock: 'Peacock', sun: 'Sun', stars: 'Stars', waves: 'Waves', halves: 'Halves', sash: 'Sash' };
   const sec = (tab: KiteTab, html: string) => `<section class="ksec${state.kiteTab === tab ? ' on' : ''}"><label>${t(tab)}</label>${html}</section>`;
   const swatchRow = (which: 'primary' | 'secondary' | 'accent', key: Key) => `<div class="swatch-row"><span>${t(key)}</span><div class="swatches">${swatches(which)}</div></div>`;
   const foot = state.editingKite
@@ -372,7 +395,7 @@ function renderKite() {
       <div class="kite-opts">
         <div class="kite-tabs">${KITE_TABS.map((tab) => `<button class="${state.kiteTab === tab ? 'sel' : ''}" data-ktab="${tab}">${t(tab)}</button>`).join('')}</div>
         ${sec('shape', `<div class="shapes">${SHAPES.map((s) => `<button class="shape-chip${k.shape === s ? ' sel' : ''}" data-shape="${s}"><canvas class="mini-kite" width="96" height="96" data-kite='${esc(JSON.stringify({ ...k, shape: s, pattern: k.shape === s ? k.pattern : SHAPE_DEFAULTS[s] }))}'></canvas><span>${shapeNames[s]}</span></button>`).join('')}</div>`)}
-        ${sec('pattern', `<div class="chips">${PATTERNS.map((p) => `<button class="chip${k.pattern === p ? ' sel' : ''}" data-pattern="${p}">${patternNames[p]}</button>`).join('')}</div>`)}
+        ${sec('pattern', `<div class="chips">${PATTERNS.map((p) => patternChip(p, k.pattern === p)).join('')}</div>`)}
         ${sec('colours', `${swatchRow('primary', 'colourMain')}${swatchRow('secondary', 'colourSecond')}${swatchRow('accent', 'colourTrim')}`)}
         ${sec('string', `<input type="range" min="1" max="5" step="1" value="${k.strength}" id="strength" />
         <div class="string-stats"><span>💪 ${t('strength')} <b>${'●'.repeat(k.strength)}${'○'.repeat(5 - k.strength)}</b></span><span>🧵 ${t('maxLine')} <b>${stats.maxLine} m</b></span></div>
@@ -479,7 +502,7 @@ function renderPlay() {
     title: t('howPlay'),
     wide: true,
     cls: 'play-sheet',
-    body: `${err}${hint}${profileStrip()}<div class="modes${hint ? ' suggest' : ''}">${tiles}</div>`,
+    body: `${err}${eventBanner()}${hint}${profileStrip()}<div class="modes${hint ? ' suggest' : ''}">${tiles}</div>`,
     foot: `<button data-act="toKite">← ${t('back')}</button><button class="foot-note link" data-act="toPlace">📍 <b>${esc(loc.name)}</b> · ${t('change')}</button>`,
   });
 }

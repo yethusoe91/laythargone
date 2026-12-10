@@ -2,7 +2,8 @@ export type Team = 'blue' | 'red';
 export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird' | 'delta' | 'star' | 'heart' | 'fish' | 'crescent' | 'rokkaku' | 'lotus';
 export type KitePattern =
   | 'quarters' | 'cross' | 'moon' | 'face' | 'rays' | 'stripes' | 'spots' | 'solid'
-  | 'checker' | 'zigzag' | 'peacock' | 'sun' | 'stars' | 'waves' | 'halves' | 'sash';
+  | 'checker' | 'zigzag' | 'peacock' | 'sun' | 'stars' | 'waves' | 'halves' | 'sash'
+  | 'fireworks' | 'water' | 'lantern' | 'balloon';
 export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle' | 'station' | 'kandawgyi' | 'ubein' | 'beach' | 'karst' | 'kohdoot' | 'thanlwin' | 'cove' | 'snow' | 'balloons';
 
 export interface KiteConfig {
@@ -323,7 +324,7 @@ export const LOCATIONS: LocationDef[] = [
 ];
 
 export const SHAPES: KiteShape[] = ['fighter', 'hexagon', 'diamond', 'butterfly', 'bird', 'delta', 'star', 'heart', 'fish', 'crescent', 'rokkaku', 'lotus'];
-export const PATTERNS: KitePattern[] = ['quarters', 'cross', 'moon', 'face', 'rays', 'stripes', 'spots', 'solid', 'checker', 'zigzag', 'peacock', 'sun', 'stars', 'waves', 'halves', 'sash'];
+export const PATTERNS: KitePattern[] = ['quarters', 'cross', 'moon', 'face', 'rays', 'stripes', 'spots', 'solid', 'checker', 'zigzag', 'peacock', 'sun', 'stars', 'waves', 'halves', 'sash', 'fireworks', 'water', 'lantern', 'balloon'];
 export const PALETTE = [
   '#ff4f9a', '#1b1b1b', '#f7f4ec', '#0f9d58', '#6a2fc0', '#ffd400',
   '#1565ff', '#ff3d2e', '#ff8a1f', '#25b7d3', '#8bc34a', '#8a5a2b',

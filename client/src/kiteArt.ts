@@ -274,6 +274,80 @@ function paintPattern(ctx: CanvasRenderingContext2D, k: KiteConfig) {
       circle(ctx, A, 0, 0.08, 0.18);
       circle(ctx, PAPER_WHITE, 0, 0.08, 0.08);
       break;
+    case 'fireworks': {
+      ctx.fillStyle = INK;
+      ctx.fillRect(-E, -E, 2 * E, 2 * E);
+      const bursts: [number, number, number, string][] = [[0, 0.3, 0.3, A], [-0.3, -0.12, 0.22, S], [0.32, -0.05, 0.2, P], [0.05, -0.4, 0.16, '#ffd400']];
+      ctx.lineCap = 'round';
+      for (const [x, y, r, c] of bursts) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 0.025;
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(a) * r * 0.25, y + Math.sin(a) * r * 0.25);
+          ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+          ctx.stroke();
+        }
+        circle(ctx, '#fff6d8', x, y, r * 0.12);
+      }
+      break;
+    }
+    case 'water': {
+      ctx.fillStyle = '#2f86d6';
+      ctx.fillRect(-E, -E, 2 * E, 2 * E);
+      for (let band = 0; band < 4; band++) {
+        const y = 0.5 - band * 0.36;
+        ctx.fillStyle = band % 2 ? '#8fd3ff' : PAPER_WHITE;
+        ctx.beginPath();
+        ctx.moveTo(-E, y);
+        for (let i = 0; i <= 20; i++) ctx.lineTo(-E + i * 0.1, y + Math.sin(i * 1.2) * 0.05);
+        ctx.lineTo(E, y - 0.07);
+        for (let i = 20; i >= 0; i--) ctx.lineTo(-E + i * 0.1, y - 0.07 + Math.sin(i * 1.2) * 0.05);
+        ctx.fill();
+      }
+      for (const [x, y] of [[-0.3, 0.25], [0.28, 0.05], [-0.1, -0.3], [0.2, -0.45], [0, 0.45]] as [number, number][]) {
+        for (let i = 0; i < 5; i++) circle(ctx, '#ffd400', x + Math.cos((i / 5) * Math.PI * 2) * 0.05, y + Math.sin((i / 5) * Math.PI * 2) * 0.05, 0.035);
+        circle(ctx, '#e8a000', x, y, 0.025);
+      }
+      break;
+    }
+    case 'lantern': {
+      ctx.fillStyle = '#2b1440';
+      ctx.fillRect(-E, -E, 2 * E, 2 * E);
+      ctx.strokeStyle = '#e8b04b';
+      ctx.lineWidth = 0.012;
+      ctx.beginPath();
+      ctx.moveTo(-E, 0.5);
+      ctx.quadraticCurveTo(0, 0.25, E, 0.5);
+      ctx.stroke();
+      for (const [x, c] of [[-0.45, A], [-0.15, S], [0.15, '#ffd400'], [0.45, P]] as [number, string][]) {
+        const y = 0.5 - (1 - Math.abs(x) / 0.9) * 0.18 - 0.12;
+        circle(ctx, 'rgba(255, 214, 120, 0.35)', x, y, 0.13);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 0.07, 0.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const [x, y] of [[-0.25, -0.2], [0.25, -0.25], [0, -0.45]] as [number, number][]) {
+        circle(ctx, 'rgba(255, 214, 120, 0.3)', x, y, 0.09);
+        circle(ctx, '#ffd36b', x, y, 0.035);
+      }
+      break;
+    }
+    case 'balloon': {
+      ctx.fillStyle = '#1f2a66';
+      ctx.fillRect(-E, -E, 2 * E, 2 * E);
+      for (const [x, y, r, c] of [[0, 0.22, 0.22, A], [-0.33, -0.12, 0.14, S], [0.33, -0.1, 0.15, P], [0.02, -0.42, 0.1, '#ffd400']] as [number, number, number, string][]) {
+        circle(ctx, 'rgba(255, 160, 60, 0.25)', x, y, r * 1.5);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 0.75, r, 0, 0, Math.PI * 2);
+        ctx.fill();
+        circle(ctx, '#ffd36b', x, y - r * 1.05, r * 0.18);
+      }
+      break;
+    }
     case 'sash':
       poly(ctx, S, [[-E, 0.65], [-E, 1.35], [E, -0.65], [E, -1.35]]);
       poly(ctx, A, [[-E, 0.88], [-E, 1.12], [E, -0.88], [E, -1.12]]);

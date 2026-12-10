@@ -15,6 +15,7 @@ import {
   LOCATIONS,
 } from '../shared/config.ts';
 import { gameWind } from '../shared/weather.ts';
+import { activeEvent, FESTIVAL_PATTERNS } from '../shared/events.ts';
 import { liveWeather } from './weather.ts';
 import { BOT_LEVELS } from '../shared/protocol.ts';
 import type { BotLevel, CutMsg, PlayerInfo, RoomInfo, RoomSettings, ServerMsg, Snapshot } from '../shared/protocol.ts';
@@ -463,9 +464,10 @@ export class Room {
     const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${this.seq}`;
     const pick = <T>(arr: T[]) => arr[Math.floor(this.rng() * arr.length)];
     const shape = pick(SHAPES);
+    const festival = activeEvent()?.pattern;
     const kite: KiteConfig = {
       shape,
-      pattern: this.rng() < 0.6 ? SHAPE_DEFAULTS[shape] : pick(PATTERNS),
+      pattern: festival && this.rng() < 0.35 ? festival : this.rng() < 0.6 ? SHAPE_DEFAULTS[shape] : pick(PATTERNS.filter((p) => !FESTIVAL_PATTERNS.includes(p))),
       primary: pick(PALETTE),
       secondary: pick(PALETTE),
       accent: pick(PALETTE),

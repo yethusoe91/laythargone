@@ -3020,3 +3020,36 @@ ol.board .rank {
   font-weight: 800;
   color: var(--gold);
 }
+
+.event-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(232, 176, 75, 0.28), rgba(195, 54, 43, 0.18));
+  border: 1px solid var(--gold);
+}
+.event-banner .ev-icon {
+  font-size: 30px;
+}
+.event-banner b {
+  display: block;
+  color: var(--gold);
+}
+.event-banner small {
+  color: var(--text);
+  font-size: 13px;
+}
+.diff-chip.featured {
+  color: #2b130e;
+  background: var(--gold);
+}
+.chip.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.chip.festival {
+  border: 1px solid var(--gold);
+}
