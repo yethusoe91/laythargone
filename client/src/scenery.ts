@@ -1309,18 +1309,18 @@ function boardwalk(group: THREE.Group, anchors: { x: number; z: number }[], turn
   const depth = (anchors.reduce((s, a) => s + a.x * fx + a.z * fz, 0) / anchors.length);
   const width = hi - lo;
   const mid = (lo + hi) / 2;
-  const cx = sx * mid + fx * (depth - 1);
-  const cz = sz * mid + fz * (depth - 1);
+  const cx = sx * mid + fx * depth;
+  const cz = sz * mid + fz * depth;
   const wood = lambert('#8a6440', { flat: true });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.3, 14), wood);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.3, 18), wood);
   deck.position.set(cx, y - 0.15, cz);
   deck.rotation.y = -turn;
   group.add(deck);
   const postMat = lambert('#5e4228');
   for (let d = lo; d <= hi; d += 4) {
-    for (const off of [-6.6, 6.6]) {
+    for (const off of [-8.6, 8.6]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.4, 0.3), postMat);
-      post.position.set(sx * d + fx * (depth - 1 + off), y - 1.3, sz * d + fz * (depth - 1 + off));
+      post.position.set(sx * d + fx * (depth + off), y - 1.3, sz * d + fz * (depth + off));
       group.add(post);
     }
   }
@@ -1420,7 +1420,8 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
   for (const w of data.water) {
     const pts = pairs(w.p);
     const samples = pts.filter((_, i) => i % 3 === 0).map(([x, z]) => ground(x, z));
-    const level = samples.reduce((s, v) => s + v, 0) / samples.length;
+    const avg = samples.reduce((s, v) => s + v, 0) / samples.length;
+    const level = anchors.some((q) => inPoly(q.x, q.z, pts)) ? Math.min(avg, 0) : avg;
     flatPoly(g, pts, w.holes.map(pairs), level + 0.25, waterMat).renderOrder = 1;
   }
   for (const r of data.rivers) {

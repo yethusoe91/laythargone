@@ -1194,7 +1194,7 @@ window.addEventListener('keydown', (e) => {
   main.click();
 });
 setInterval(() => voice.updateGains(state.step === 'game'), 100);
-if (params.has('debug')) Object.assign(window, { game, voice, sfx, net });
+if (params.has('debug')) Object.assign(window, { game, voice, sfx, net, findLocation });
 
 
 if (state.joinCode) {
