@@ -43,6 +43,12 @@ import {
   type Vec3,
 } from '../shared/sim.ts';
 
+export interface StatsSink {
+  cut(pid: string, streak: number, place: string, ranked: boolean): void;
+  matchEnd(pid: string, won: boolean): void;
+  matchStart(mode: string, place: string): void;
+}
+
 const BOARD_REFRESH = 2;
 export const QUICK_SIZE = 3;
 const QUICK_RESTART = 12;
@@ -68,6 +74,7 @@ export interface RoomPlayer extends SimPlayer {
   joinOrder: number;
   memory?: BotMemory;
   dummy?: boolean;
+  pid?: string;
   lowFor?: number;
   life: number;
   reportedAt: number;
@@ -117,6 +124,7 @@ export class Room {
   private seq = 0;
   private dirty = true;
   private restartIn = 0;
+  stats: StatsSink | null = null;
   private boardKey = '';
   private boardAt = -Infinity;
 
@@ -135,7 +143,7 @@ export class Room {
     return [...this.players.values()].filter((p) => !p.bot);
   }
 
-  addHuman(id: string, name: string, kite: KiteConfig, preferred?: Team): RoomPlayer | null {
+  addHuman(id: string, name: string, kite: KiteConfig, preferred?: Team, pid?: string): RoomPlayer | null {
     if ((this.settings.practice || this.settings.solo) && this.humans.length > 0) return null;
     if (this.settings.quick && this.humans.length >= this.settings.teamSize * 2) return null;
     const counts = { blue: 0, red: 0 };
@@ -144,6 +152,7 @@ export class Room {
     if (!team) return null;
     if (this.phase !== 'lobby') this.removeOneBot(team);
     const player = this.makePlayer(id, sanitizeName(name), sanitizeKite(kite), team, false);
+    player.pid = pid;
     this.players.set(id, player);
     if (!this.hostId) this.hostId = id;
     this.layout();
@@ -265,6 +274,7 @@ export class Room {
       p.streak = 0;
     }
     this.scores = { blue: 0, red: 0 };
+    this.stats?.matchStart(this.mode(), this.settings.location);
     this.time = 0;
     this.boardKey = '';
     this.timeLeft = this.settings.duration;
@@ -330,6 +340,7 @@ export class Room {
       l.streak = 0;
       w.streak++;
       w.cuts++;
+      if (!w.bot && w.pid && !this.settings.practice) this.stats?.cut(w.pid, w.streak, this.settings.location, !this.settings.solo);
       const pts = pointsForStreak(w.streak);
       w.points += pts;
       this.scores[w.team]++;
@@ -350,6 +361,7 @@ export class Room {
     this.restartIn = QUICK_RESTART;
     const { blue, red } = this.scores;
     this.winner = blue === red ? 'draw' : blue > red ? 'blue' : 'red';
+    if (!this.settings.practice) for (const h of this.humans) if (h.pid) this.stats?.matchEnd(h.pid, this.winner === h.team);
     this.dirty = true;
   }
 
@@ -398,6 +410,10 @@ export class Room {
 
   private launchLen(p: RoomPlayer): number {
     return p.dummy ? START_LINE : LAUNCH_LINE;
+  }
+
+  mode(): string {
+    return this.settings.practice ? 'practice' : this.settings.solo ? `bot-${this.settings.solo}` : this.settings.quick ? 'quick' : 'friends';
   }
 
   slotOf(id: string): number | undefined {

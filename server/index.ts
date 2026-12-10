@@ -8,9 +8,10 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { createHmac, randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMsg, IceServer, RoomSettings, ServerMsg } from '../shared/protocol.ts';
-import { findLocation } from '../shared/config.ts';
-import { Room, makeCode, sanitizeSettings } from './room.ts';
+import { findLocation, sanitizeKite, type KiteConfig } from '../shared/config.ts';
+import { Room, makeCode, sanitizeName, sanitizeSettings } from './room.ts';
 import { allWeather, startWeather } from './weather.ts';
+import { Store, isoWeek, validPid } from './store.ts';
 
 const PORT = Number(process.env.PORT) || 7460;
 const HTTPS_PORT = process.env.HTTPS_PORT === '0' ? 0 : Number(process.env.HTTPS_PORT) || PORT + 1;
@@ -94,6 +95,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   createReadStream(file).pipe(res);
 }
 
+const store = new Store(process.env.DATA_DIR || (PROD ? null : '.data'));
 const rooms = new Map<string, Room>();
 const sockets = new Map<string, WebSocket>();
 const binary = new WeakSet<WebSocket>();
@@ -128,6 +130,20 @@ function eachSocket(room: Room, except: string | undefined, only: Iterable<strin
     const ws = sockets.get(id);
     if (ws && ws.readyState === ws.OPEN) fn(ws);
   }
+}
+
+function track(pid: unknown, name: unknown, kite: unknown): string | undefined {
+  if (!validPid(pid)) return undefined;
+  store.seen(pid, sanitizeName(name), sanitizeKite(kite as KiteConfig));
+  return pid;
+}
+
+setInterval(() => store.online(sockets.size), 10000);
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    store.flush();
+    process.exit(0);
+  });
 }
 
 function roomSender(room: () => Room) {
@@ -203,8 +219,9 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
         while (rooms.has(code)) code = makeCode();
         let created: Room;
         created = new Room(code, sanitizeSettings(msg.settings), roomSender(() => created));
+        created.stats = store;
         rooms.set(code, created);
-        created.addHuman(id, msg.name, msg.kite, msg.team);
+        created.addHuman(id, msg.name, msg.kite, msg.team, track(msg.pid, msg.name, msg.kite));
         playerRoom.set(id, created);
         welcome(ws, id, created);
         break;
@@ -220,10 +237,11 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
           while (rooms.has(code)) code = makeCode();
           let created: Room;
           created = new Room(code, sanitizeSettings({ location, quick: true } as RoomSettings), roomSender(() => created));
+          created.stats = store;
           rooms.set(code, created);
           target = created;
         }
-        if (!target.addHuman(id, msg.name, msg.kite)) return sendTo(ws, { t: 'error', message: 'Room is full' });
+        if (!target.addHuman(id, msg.name, msg.kite, undefined, track(msg.pid, msg.name, msg.kite))) return sendTo(ws, { t: 'error', message: 'Room is full' });
         playerRoom.set(id, target);
         welcome(ws, id, target);
         break;
@@ -232,7 +250,7 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
         const target = rooms.get(String(msg.code ?? '').toUpperCase().trim());
         if (!target) return sendTo(ws, { t: 'error', message: 'Room not found' });
         leave(id);
-        if (!target.addHuman(id, msg.name, msg.kite, msg.team)) return sendTo(ws, { t: 'error', message: 'Room is full' });
+        if (!target.addHuman(id, msg.name, msg.kite, msg.team, track(msg.pid, msg.name, msg.kite))) return sendTo(ws, { t: 'error', message: 'Room is full' });
         playerRoom.set(id, target);
         welcome(ws, id, target);
         break;
@@ -261,6 +279,14 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
       case 'ice':
         if (room) sendTo(ws, { t: 'ice', servers: iceServers(id) });
         break;
+      case 'profile':
+        sendTo(ws, { t: 'profile', profile: validPid(msg.pid) ? store.getProfile(msg.pid) : null });
+        break;
+      case 'leaderboard': {
+        const place = findLocation(String(msg.place ?? '')).id;
+        sendTo(ws, { t: 'leaderboard', place, week: isoWeek(), top: store.leaderboard(place) });
+        break;
+      }
       case 'ping':
         sendTo(ws, { t: 'pong' });
         break;

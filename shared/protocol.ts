@@ -12,6 +12,19 @@ export interface IceServer {
 export type BotLevel = 'easy' | 'normal' | 'hard';
 export const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
 
+export interface Profile {
+  cuts: number;
+  matches: number;
+  wins: number;
+  best: number;
+}
+
+export interface LeaderLine {
+  name: string;
+  cuts: number;
+  kite: KiteConfig | null;
+}
+
 export type Phase = 'lobby' | 'playing' | 'ended';
 
 export interface RoomSettings {
@@ -90,9 +103,11 @@ export interface CutMsg {
 }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; kite: KiteConfig; settings: RoomSettings; team?: Team }
-  | { t: 'join'; code: string; name: string; kite: KiteConfig; team?: Team }
+  | { t: 'create'; name: string; kite: KiteConfig; settings: RoomSettings; team?: Team; pid?: string }
+  | { t: 'join'; code: string; name: string; kite: KiteConfig; team?: Team; pid?: string }
   | { t: 'quick'; name: string; kite: KiteConfig; location: string; pid?: string }
+  | { t: 'profile'; pid: string }
+  | { t: 'leaderboard'; place: string }
   | { t: 'input'; steer: number; pull: boolean; letOut: boolean }
   | { t: 'state'; life: number; phi: number; theta: number; len: number; heading: number; pulling: boolean; letOut: boolean }
   | { t: 'switch' }
@@ -113,6 +128,8 @@ export type ServerMsg =
   | { t: 'joined'; you: string; code: string; token: string }
   | { t: 'resume-failed' }
   | { t: 'pong' }
+  | { t: 'profile'; profile: Profile | null }
+  | { t: 'leaderboard'; place: string; week: string; top: LeaderLine[] }
   | { t: 'board'; board: ScoreLine[] }
   | { t: 'ice'; servers: IceServer[] }
   | { t: 'room'; room: RoomInfo }

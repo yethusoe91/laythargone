@@ -2965,3 +2965,58 @@ details.help-list summary {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.profile-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 243, 223, 0.06);
+  font-size: 14px;
+  color: var(--muted);
+}
+.profile-strip b {
+  color: var(--text);
+}
+.profile-strip .who b {
+  color: var(--gold);
+}
+.profile-strip .link-btn {
+  margin-left: auto;
+}
+.board-modal select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  border: 1px solid var(--card-border);
+  font: inherit;
+}
+ol.board {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+ol.board li {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+}
+ol.board li:nth-child(odd) {
+  background: rgba(255, 243, 223, 0.05);
+}
+ol.board li.empty {
+  display: block;
+  color: var(--muted);
+  text-align: center;
+}
+ol.board .rank {
+  font-weight: 800;
+  color: var(--gold);
+}

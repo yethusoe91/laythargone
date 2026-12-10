@@ -19,7 +19,7 @@ import {
   type Team,
 } from '../../shared/config.ts';
 import { BOT_LEVELS } from '../../shared/protocol.ts';
-import type { BotLevel, LiveWeather, RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
+import type { BotLevel, LeaderLine, LiveWeather, Profile, RoomInfo, RoomSettings, ScoreLine } from '../../shared/protocol.ts';
 import { weatherIcon } from '../../shared/weather.ts';
 import * as sfx from './sfx.ts';
 import { Game, resetTips, type Gfx } from './game.ts';
@@ -83,6 +83,18 @@ interface Session {
 }
 
 let tipsNote = false;
+
+function makePid(): string {
+  const saved = localStorage.getItem('pid');
+  if (saved && /^[a-f0-9]{16,32}$/.test(saved)) return saved;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem('pid', id);
+  return id;
+}
+const PID = makePid();
+let profile: Profile | null = null;
+let board: { place: string; week: string; top: LeaderLine[] } | null = null;
+let boardOpen = false;
 
 const SESSION_KEY = 'session';
 const RESUME_WINDOW_MS = 30_000;
@@ -158,6 +170,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 function go(step: Step) {
   if (step !== 'play') state.mode = null;
+  if (step === 'play') net.send({ t: 'profile', pid: PID });
   state.step = step;
   state.error = '';
   render();
@@ -443,6 +456,20 @@ function renderMode(): string {
   }
 }
 
+function profileStrip(): string {
+  const p = profile;
+  const stats = p && p.matches + p.cuts > 0 ? `<span>✂ <b>${p.cuts}</b> ${t('cuts')}</span><span>🏆 <b>${p.wins}</b> ${t('wins')}</span><span>🔥 <b>${p.best}</b> ${t('bestStreak')}</span>` : `<span>${t('noStatsYet')}</span>`;
+  return `<div class="profile-strip"><span class="who">🪁 <b>${esc(state.name)}</b></span>${stats}<button class="link-btn" data-act="leaderboard">🏆 ${t('leaderboard')}</button></div>`;
+}
+
+function leaderboardModal(): string {
+  if (!boardOpen) return '';
+  const place = findLocation(board?.place ?? state.locationId);
+  const rows = board && board.place === place.id ? (board.top.length ? board.top.map((r, i) => `<li><span class="rank">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span><span class="nm">${esc(r.name)}</span><b>✂ ${r.cuts}</b></li>`).join('') : `<li class="empty">${t('boardEmpty')}</li>`) : `<li class="empty">…</li>`;
+  const picker = `<select id="boardPlace">${LOCATIONS.map((l) => `<option value="${l.id}"${l.id === place.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
+  return modal({ title: `🏆 ${t('leaderboard')}`, cls: 'board-modal', body: `<p class="note">${t('boardNote')}</p>${picker}<ol class="board">${rows}</ol>`, foot: `<span class="foot-note">${board?.week ?? ''}</span><button class="primary" data-act="closeModal">${t('gotIt')}</button>` });
+}
+
 function renderPlay() {
   const loc = findLocation(state.locationId);
   const err = state.error && !state.mode ? `<p class="error">${esc(state.error)}</p>` : '';
@@ -452,7 +479,7 @@ function renderPlay() {
     title: t('howPlay'),
     wide: true,
     cls: 'play-sheet',
-    body: `${err}${hint}<div class="modes${hint ? ' suggest' : ''}">${tiles}</div>`,
+    body: `${err}${hint}${profileStrip()}<div class="modes${hint ? ' suggest' : ''}">${tiles}</div>`,
     foot: `<button data-act="toKite">← ${t('back')}</button><button class="foot-note link" data-act="toPlace">📍 <b>${esc(loc.name)}</b> · ${t('change')}</button>`,
   });
 }
@@ -604,7 +631,7 @@ function render() {
       html = renderKite();
       break;
     case 'play':
-      html = renderPlay() + renderMode();
+      html = renderPlay() + renderMode() + leaderboardModal();
       break;
     case 'lobby':
       html = renderLobby() + placePicker();
@@ -633,6 +660,8 @@ function render() {
       if (e.key === 'Enter') act('toKite');
     };
   }
+  const boardPlace = document.getElementById('boardPlace') as HTMLSelectElement | null;
+  if (boardPlace) boardPlace.onchange = () => net.send({ t: 'leaderboard', place: boardPlace.value });
   const code = document.getElementById('code') as HTMLInputElement | null;
   if (code) {
     code.oninput = () => (state.joinCode = code.value.toUpperCase());
@@ -700,25 +729,25 @@ function act(action: string) {
       go('play');
       break;
     case 'quick':
-      net.send({ t: 'quick', name: state.name, kite: state.kite, location: state.locationId });
+      net.send({ t: 'quick', name: state.name, kite: state.kite, location: state.locationId, pid: PID });
       break;
     case 'practice':
       localStorage.setItem('practiced', '1');
-      net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), practice: true }, team: 'blue' });
+      net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), practice: true }, team: 'blue', pid: PID });
       break;
     case 'solo':
       localStorage.setItem('level', state.level);
-      net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), solo: state.level }, team: 'blue' });
+      net.send({ t: 'create', name: state.name, kite: state.kite, settings: { ...settings(), solo: state.level }, team: 'blue', pid: PID });
       break;
     case 'create':
-      net.send({ t: 'create', name: state.name, kite: state.kite, settings: settings(), team: state.team });
+      net.send({ t: 'create', name: state.name, kite: state.kite, settings: settings(), team: state.team, pid: PID });
       break;
     case 'join':
       if (state.joinCode.length !== 4) {
         (document.getElementById('code') as HTMLInputElement)?.classList.add('shake');
         return;
       }
-      net.send({ t: 'join', code: state.joinCode, name: state.name, kite: state.kite, team: state.team });
+      net.send({ t: 'join', code: state.joinCode, name: state.name, kite: state.kite, team: state.team, pid: PID });
       break;
     case 'copy': {
       const input = document.getElementById('share') as HTMLInputElement;
@@ -764,7 +793,13 @@ function act(action: string) {
       state.placePick = true;
       render();
       break;
+    case 'leaderboard':
+      boardOpen = true;
+      net.send({ t: 'leaderboard', place: state.locationId });
+      render();
+      break;
     case 'closeModal':
+      boardOpen = false;
       settingsOpen = false;
       state.placePick = false;
       state.mode = null;
@@ -813,7 +848,8 @@ function act(action: string) {
 }
 
 screens.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).dataset.close && (state.mode || state.placePick || settingsOpen)) {
+  if ((e.target as HTMLElement).dataset.close && (state.mode || state.placePick || settingsOpen || boardOpen)) {
+    boardOpen = false;
     settingsOpen = false;
     state.placePick = false;
     state.mode = null;
@@ -910,7 +946,8 @@ game.onInput = (input) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (state.mode || state.placePick || settingsOpen)) {
+  if (e.key === 'Escape' && (state.mode || state.placePick || settingsOpen || boardOpen)) {
+    boardOpen = false;
     settingsOpen = false;
     state.placePick = false;
     state.mode = null;
@@ -962,6 +999,14 @@ net.on((msg) => {
       } else if (state.step === 'lobby') render();
       break;
     }
+    case 'profile':
+      profile = msg.profile;
+      if (state.step === 'play') render();
+      break;
+    case 'leaderboard':
+      board = msg;
+      if (state.step === 'play') render();
+      break;
     case 'pong':
       if (pingSentAt) pingMs = Math.round(performance.now() - pingSentAt);
       break;
