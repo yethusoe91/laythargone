@@ -478,7 +478,7 @@ function renderLobby() {
     title: `${t('lobby')} <span class="code-big">${room.code}</span>`,
     wide: true,
     cls: 'room-sheet',
-    body: `<p class="note room-meta">📍 <b>${esc(loc.name)}</b> · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
+    body: `<p class="note room-meta">📍 <b>${esc(loc.name)}</b>${isHost ? ` <button class="link-btn" data-act="placePick">${t('change')}</button>` : ''} · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
     <div class="share"><input readonly value="${esc(shareLink(room.code))}" id="share" /><button data-act="copy">📋 ${t('copy')}</button></div>
     <div class="teams">${col('blue')}${col('red')}</div>
     ${rule}
@@ -486,7 +486,7 @@ function renderLobby() {
       ${isHost ? `<div><label>${t('bots')}</label>${botsPicker(room.settings.bots)}</div>` : ''}
       <div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div>
     </div>`,
-    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${isHost ? btn('placePick', '📍', t('changePlace')) : ''}${btn('editKite', '🪁', t('changeKite'))}${btn('switch', '⇄', t('switchTeam'))}
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}${btn('switch', '⇄', t('switchTeam'))}
       ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
   });
 }
@@ -508,8 +508,8 @@ function renderEnd() {
     title: `<span class="end-title ${room.winner}">${title}</span>`,
     wide: true,
     cls: 'end-sheet',
-    body: `<div class="teams">${col('blue')}${col('red')}</div><div class="room-tools"><div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div></div>`,
-    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${isHost && !room.settings.practice ? btn('placePick', '📍', t('changePlace')) : ''}${btn('editKite', '🪁', t('changeKite'))}
+    body: `<p class="note room-meta">📍 <b>${esc(findLocation(room.settings.location).name)}</b>${isHost && !room.settings.practice ? ` <button class="link-btn" data-act="placePick">${t('change')}</button>` : ''}</p><div class="teams">${col('blue')}${col('red')}</div><div class="room-tools"><div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div></div>`,
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}
     ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
   });
 }
