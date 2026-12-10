@@ -298,7 +298,6 @@ function placeCards(selected: string) {
       <b>${esc(l.name)}</b><span class="my">${esc(l.nameMy)}</span>
       <small>📍 ${esc(l.area)}</small>
       ${placeWeather(l)}
-      ${l.real ? `<span class="real-badge">🗺 ${t('realMap')}</span>` : ''}
     </button>`,
   ).join('');
 }

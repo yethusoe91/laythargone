@@ -54,7 +54,7 @@ const gold = () => {
   const key = 'gold';
   let m = matCache.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color: '#e7b53c', metalness: 0.75, roughness: 0.3, emissive: '#6a4400', emissiveIntensity: 0.35 });
+    m = new THREE.MeshStandardMaterial({ color: '#f0bf45', metalness: 0.45, roughness: 0.35, emissive: '#a8740c', emissiveIntensity: 0.55 });
     m.userData.shared = true;
     matCache.set(key, m);
   }
@@ -1050,6 +1050,19 @@ export function disposeTree(root: THREE.Object3D) {
 
 export function animateScenery(group: THREE.Group, time: number) {
   for (const child of group.children) {
+    if (child.name === 'train' && child.userData.path) {
+      const u = child.userData as { path: [number, number][]; ys: number[]; lens: number[]; total: number; phase: number; dir: 1 | -1 };
+      const run = u.total + 200;
+      const head = ((time * TRAIN_SPEED + u.phase * run) % run) - 100;
+      child.children.forEach((car, i) => {
+        const d = Math.max(0, Math.min(u.total, u.dir > 0 ? head - i * 18 : u.total - head + i * 18));
+        const [x, y, z, a] = pointOnPath(u, d);
+        car.position.set(x, y + 0.4, z);
+        car.rotation.y = a;
+        car.visible = head - i * 18 > 0 && head - i * 18 < u.total;
+      });
+      continue;
+    }
     if (child.name === 'train') {
       const { phase, length } = child.userData as { phase: number; length: number };
       const loop = TRAIN_SPAN + length;
@@ -1078,10 +1091,46 @@ export interface RealPlace {
   water: { p: number[]; holes: number[][]; name?: string }[];
   rivers: { p: number[]; w: number }[];
   green: { p: number[]; kind: 'wood' | 'grass' }[];
-  stupas: { x: number; z: number; size: number; height: number | null; name: string }[];
+  stupas: { x: number; z: number; size: number; height: number | null; name: string; style?: 'temple' | 'stupa' }[];
   bridges: { p: number[]; kind: string; name: string }[];
   walls: number[][];
+  rails?: number[][];
+  features?: { kind: string; x: number; z: number }[];
   terrain: { n: number; span: number; h: number[] };
+}
+
+function railTrain(group: THREE.Group, path: [number, number][], ys: number[], cars: number, phase: number, dir: 1 | -1) {
+  const t = new THREE.Group();
+  for (let i = 0; i < cars; i++) {
+    const car = new THREE.Group();
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(17, 1.5, 3), lambert('#2f5fa8'));
+    lower.position.y = 1.35;
+    car.add(lower);
+    const upper = new THREE.Mesh(windowBox(17, 1.9, 3), lambert('#efe6cf', { windows: true }));
+    upper.position.y = 3.05;
+    car.add(upper);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.4, 3.2), lambert('#8d8f93'));
+    roof.position.y = 4.2;
+    car.add(roof);
+    car.name = 'car';
+    t.add(car);
+  }
+  const lens = [0];
+  for (let i = 1; i < path.length; i++) lens.push(lens[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  t.name = 'train';
+  t.userData = { path, ys, lens, total: lens.at(-1), phase, dir };
+  group.add(t);
+}
+
+function pointOnPath(u: { path: [number, number][]; ys: number[]; lens: number[] }, d: number): [number, number, number, number] {
+  const { path, ys, lens } = u;
+  let i = 1;
+  while (i < lens.length - 1 && lens[i] < d) i++;
+  const f = (d - lens[i - 1]) / (lens[i] - lens[i - 1] || 1);
+  const x = path[i - 1][0] + (path[i][0] - path[i - 1][0]) * f;
+  const z = path[i - 1][1] + (path[i][1] - path[i - 1][1]) * f;
+  const y = ys[i - 1] + (ys[i] - ys[i - 1]) * f;
+  return [x, y, z, Math.atan2(-(path[i][1] - path[i - 1][1]), path[i][0] - path[i - 1][0])];
 }
 
 const pairs = (flat: number[]) => {
@@ -1350,11 +1399,26 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
     realBuilding(g, b.pts, b.h, ground(b.cx, b.cz), rng);
   }
 
-  const big = data.stupas.filter((s) => /shwedagon/i.test(s.name) || s.size >= 4).sort((a, b) => b.size - a.size).slice(0, low ? 12 : 30);
+  const temples = data.stupas.filter((s) => s.style === 'temple').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, low ? 60 : 160);
+  for (const s of temples) {
+    const g2 = new THREE.Group();
+    temple(g2, 0, 0, clampN(s.size / 10, 0.5, 4), rng);
+    g2.position.set(s.x, ground(s.x, s.z), s.z);
+    g.add(g2);
+  }
+  const big = data.stupas.filter((s) => s.style !== 'temple' && (/shwedagon/i.test(s.name) || s.size >= 4)).sort((a, b) => b.size - a.size).slice(0, low ? 12 : 30);
   for (const s of big) {
     const main = /shwedagon/i.test(s.name);
     const scale = main ? 7.6 : clampN(s.size / 7, 0.4, 3.2);
-    stupa(g, s.x, s.z, scale, ground(s.x, s.z));
+    let base = ground(s.x, s.z);
+    if (main) {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(190, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#4f8a3c', { flat: true }));
+      hill.scale.y = 45 / 190;
+      hill.position.set(s.x, base - 1, s.z);
+      g.add(hill);
+      base += 44;
+    }
+    stupa(g, s.x, s.z, scale, base);
   }
 
   for (const b of data.bridges) {
@@ -1391,7 +1455,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
     return { pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
   });
   const wet = (x: number, z: number) => waters.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && inPoly(x, z, w.pts));
-  const palms = loc.scenery === 'ubein';
+  const palms = ['ubein', 'beach', 'cove', 'kohdoot', 'jetty'].includes(loc.scenery);
   for (let i = 0; i < 260 * treeShare; i++) {
     const a = rng() * Math.PI * 2;
     const r = 70 + Math.sqrt(rng()) * 1400;
@@ -1401,6 +1465,91 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
     if (wet(x, z)) continue;
     if (palms && rng() < 0.7) palm(g, x, z, 1.3 + rng() * 0.6, rng);
     else tree(g, x, z, 1.3 + rng() * 1.2, rng, ground(x, z));
+  }
+
+  const railMat = lambert('#6b6156');
+  const rails = (data.rails ?? []).map(pairs).filter((p) => p.some(([x, z]) => Math.hypot(x, z) < 2500));
+  for (const pts of rails) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.5) continue;
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(len + 0.3, 0.3, 4), railMat);
+      bed.position.set((x1 + x2) / 2, (ground(x1, z1) + ground(x2, z2)) / 2 + 0.15, (z1 + z2) / 2);
+      bed.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      g.add(bed);
+    }
+  }
+  for (const f of data.features ?? []) {
+    if (f.kind === 'trains' && rails.length) {
+      const longest = rails.map((p) => ({ p, d: Math.min(...p.map(([x, z]) => Math.hypot(x, z))) })).sort((a, b) => a.d - b.d)[0].p;
+      const ys = longest.map(([x, z]) => ground(x, z));
+      railTrain(g, longest, ys, 6, 0, 1);
+      railTrain(g, longest, ys, 5, 0.5, -1);
+    }
+    if (f.kind === 'karaweik') karaweik(g, f.x, f.z);
+    if (f.kind === 'rockpagoda') {
+      water(g, f.x, f.z, 70, 46, '#5b9aa0', ground(f.x, f.z) + 0.3);
+      const rock = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4.4, 26, 7), lambert('#6b6b5c', { flat: true }));
+      rock.position.set(f.x, ground(f.x, f.z) + 12.8, f.z);
+      g.add(rock);
+      stupa(g, f.x, f.z, 0.7, ground(f.x, f.z) + 25.8);
+    }
+    if (f.kind === 'zwegabin') {
+      karst(g, f.x, f.z, 650, 760, rng);
+      stupa(g, f.x, f.z, 3, ground(f.x, f.z) + 720);
+    }
+    if (f.kind === 'karstfield') {
+      for (let i = 0; i < 14; i++) {
+        const a = -Math.PI / 2 + (rng() - 0.5) * 2.4;
+        const r = 1500 + rng() * 4500;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        karst(g, x, z, 80 + rng() * 160, 120 + rng() * 260, rng);
+      }
+    }
+    if (f.kind === 'balloons') {
+      const colors = ['#ff6a3d', '#ffb347', '#ff4f7a', '#ffd166', '#f25c54', '#c77dff'];
+      for (let i = 0; i < 26; i++) {
+        const x = (rng() - 0.5) * 900;
+        const z = -150 - rng() * 650;
+        fireBalloon(g, x, ground(x, z) + 50 + rng() * 220, z, colors[i % colors.length]);
+        g.children[g.children.length - 1].scale.setScalar(2.6);
+      }
+    }
+  }
+  const boaty = ['jetty', 'beach', 'cove', 'kohdoot', 'inle', 'ubein', 'thanlwin', 'kandawgyi'].includes(loc.scenery);
+  if (boaty) {
+    const colors = ['#2b5c9e', '#c43d2e', '#e0a83a', '#2e8a5a', '#7a5534'];
+    let boats = 0;
+    for (let k = 0; k < 600 && boats < 24; k++) {
+      const a = rng() * Math.PI * 2;
+      const r = 60 + Math.sqrt(rng()) * 1200;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const w = waters.find((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && inPoly(x, z, w.pts));
+      if (!w) continue;
+      boat(g, x, z, rng() * Math.PI, colors[boats % colors.length]);
+      boats++;
+    }
+  }
+
+  if (loc.scenery === 'snow') {
+    const rock = new THREE.MeshLambertMaterial({ color: '#8e9db4', flatShading: true, fog: false });
+    const snow = new THREE.MeshLambertMaterial({ color: '#f2f6fb', flatShading: true, fog: false });
+    for (let i = 0; i < 14; i++) {
+      const x = (rng() - 0.5) * 70000;
+      const z = -26000 - rng() * 9000;
+      const r = 3500 + rng() * 3500;
+      const h = 4000 + rng() * 2500;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), rock);
+      peak.position.set(x, h / 2 - 400, z);
+      g.add(peak);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.45, h * 0.45, 7), snow);
+      cap.position.set(x, h - 400 - h * 0.225, z);
+      g.add(cap);
+    }
   }
 
   for (let i = 0; i < 24; i++) {

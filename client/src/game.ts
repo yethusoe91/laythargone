@@ -240,7 +240,7 @@ export class Game {
   inputEnabled = true;
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.3, 40000);
   private world = new THREE.Group();
   private scenery: THREE.Group | null = null;
   private bgKites: THREE.InstancedMesh | null = null;
@@ -388,6 +388,10 @@ export class Game {
     }
     this.scenery = real;
     this.world.add(real);
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.near = Math.max(1200, data.terrain.span * 0.08);
+      this.scene.fog.far = Math.max(5200, data.terrain.span * 1.1);
+    }
   }
 
   private buildSky(loc: LocationDef) {
@@ -399,6 +403,7 @@ export class Game {
     this.skyMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
+        depthTest: false,
         fog: false,
         uniforms: { top: { value: new THREE.Color(loc.skyTop) }, horizon: { value: new THREE.Color(loc.skyHorizon) } },
         vertexShader: 'varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -407,8 +412,11 @@ export class Game {
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), this.skyMat);
     sky.name = 'sky';
+    sky.renderOrder = -10;
+    sky.frustumCulled = false;
+    sky.onBeforeRender = (_r, _s, cam) => sky.position.copy(cam.position);
     this.scene.add(sky);
-    this.scene.fog = new THREE.Fog(loc.skyHorizon, loc.real ? 400 : 250, loc.real ? 4200 : 1300);
+    this.scene.fog = new THREE.Fog(loc.skyHorizon, loc.real ? 1200 : 250, loc.real ? 5200 : 1300);
 
     if (this.sun) {
       this.scene.remove(this.sun);

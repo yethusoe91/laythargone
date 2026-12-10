@@ -7,6 +7,18 @@ export const PLACES = {
   pyithu: { stand: [16.7988, 96.1432], look: [16.79834, 96.14961], radius: 1500, levels: 3 },
   mandalay: { stand: [21.9817, 96.0961], look: [22.0152, 96.1075], radius: 1100, levels: 2, span: 9000, extra: [{ lat: 22.0152, lon: 96.1075, size: 22, name: 'Mandalay Hill' }] },
   ubein: { stand: [21.8905, 96.0629], look: [21.8928, 96.0560], radius: 1300, levels: 1 },
+  botahtaung: { stand: [16.7688, 96.1712], look: [16.745, 96.172], radius: 1200, levels: 4 },
+  bagan: { stand: [21.1645, 94.8705], look: [21.1696, 94.8628], radius: 1600, levels: 1, temples: true },
+  inle: { stand: [20.6155, 96.9365], look: [20.585, 96.905], radius: 1200, levels: 1, span: 12000 },
+  kyimyindaing: { stand: [16.8138, 96.1254], look: [16.79834, 96.14961], radius: 1200, levels: 2, features: [{ kind: 'trains' }] },
+  kandawgyi: { stand: [16.7960, 96.1712], look: [16.79834, 96.14961], radius: 1300, levels: 3, features: [{ kind: 'karaweik', lat: 16.7939, lon: 96.1653 }] },
+  ngapali: { stand: [18.4065, 94.3140], look: [18.405, 94.27], radius: 1200, levels: 1 },
+  hpaan: { stand: [16.8420, 97.6560], look: [16.7856, 97.6697], radius: 1200, levels: 1, span: 14000, features: [{ kind: 'rockpagoda', lat: 16.8326, lon: 97.6589 }, { kind: 'zwegabin', lat: 16.7856, lon: 97.6697 }, { kind: 'karstfield' }] },
+  kohdoot: { stand: [15.5161, 97.7700], look: [15.5161, 97.70], radius: 1200, levels: 1 },
+  mawlamyine: { stand: [16.4885, 97.6243], look: [16.535, 97.612], radius: 1300, levels: 2, span: 9000, extra: [{ lat: 16.4870, lon: 97.6324, size: 18, name: 'Kyaikthanlan Pagoda' }] },
+  dawei: { stand: [14.1380, 98.0950], look: [14.138, 98.05], radius: 1200, levels: 1, span: 9000 },
+  putao: { stand: [27.3292, 97.4264], look: [27.6, 97.5], radius: 1200, levels: 1, span: 30000 },
+  taunggyi: { stand: [20.7892, 97.0378], look: [20.78, 96.95], radius: 1300, levels: 2, span: 14000, features: [{ kind: 'balloons' }] },
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,17 +58,18 @@ async function elevations(points) {
   const out = [];
   for (let i = 0; i < points.length; i += 100) {
     const chunk = points.slice(i, i + 100);
-    const url = `https://api.open-meteo.com/v1/elevation?latitude=${chunk.map((p) => p[0].toFixed(5)).join(',')}&longitude=${chunk.map((p) => p[1].toFixed(5)).join(',')}`;
+    const url = `https://api.opentopodata.org/v1/srtm90m?locations=${chunk.map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join('|')}`;
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(url, { headers: { 'User-Agent': UA } });
       if (res.ok) {
-        out.push(...(await res.json()).elevation);
+        const json = await res.json();
+        out.push(...json.results.map((r) => r.elevation ?? 0));
         break;
       }
       if (attempt > 8) throw new Error(`elevation ${res.status}`);
-      await sleep(15000 + attempt * 10000);
+      await sleep(5000 + attempt * 5000);
     }
-    await sleep(2500);
+    await sleep(1200);
   }
   return out;
 }
@@ -163,6 +176,8 @@ export async function buildPlace(id) {
   way[bridge][highway](around:${far},${lat},${lon});
   way[historic=city_wall](around:${far},${lat},${lon});
   way[barrier=city_wall](around:${far},${lat},${lon});
+  way[natural=coastline](around:${Math.max(far, 6000)},${lat},${lon});
+  way[railway=rail](around:${far},${lat},${lon});
 );
 out geom;`;
   const data = await cached(`${id}-${lat}-${lon}-${r}`, () => overpass(q));
@@ -179,18 +194,20 @@ out geom;`;
     });
     return [...simplify(open.slice(0, k + 1), tol), ...simplify([...open.slice(k), open[0]], tol).slice(1, -1)];
   };
-  const out = { id, facing, stand: cfg.stand, buildings: [], water: [], rivers: [], green: [], stupas: [], bridges: [], walls: [], terrain: null };
+  const out = { id, facing, stand: cfg.stand, buildings: [], water: [], rivers: [], green: [], stupas: [], bridges: [], walls: [], rails: [], features: [], terrain: null };
+  const coast = [];
   const outerWays = (rel) => (rel.members || []).filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry);
   for (const e of data.elements) {
     const t = e.tags || {};
     const geoms = e.type === 'relation' ? outerWays(e) : e.geometry ? [e.geometry] : [];
-    const worship = t.man_made === 'stupa' || /pagoda|stupa/.test(t.building || '');
+    const temple = cfg.temples && t.building && (t.amenity === 'place_of_worship' || t.historic === 'ruins' || t.ruins === 'temple' || t.building === 'temple' || t.building === 'ruins');
+    const worship = temple || t.man_made === 'stupa' || /pagoda|stupa/.test(t.building || '');
     if (worship) {
       const g = e.type === 'node' ? [proj(e.lat, e.lon)] : geoms[0] ? ring(geoms[0]) : null;
       if (!g) continue;
       const [x, z] = g.length > 1 ? centroid(g) : g[0];
       const a = g.length > 2 ? area(g) : 30;
-      out.stupas.push({ x, z, size: Math.round(Math.sqrt(a) * 10) / 10, height: t.height ? parseFloat(t.height) : null, name: t['name:en'] || t.name || '' });
+      out.stupas.push({ x, z, size: Math.round(Math.sqrt(a) * 10) / 10, height: t.height ? parseFloat(t.height) : null, name: t['name:en'] || t.name || '', style: temple ? 'temple' : 'stupa' });
       continue;
     }
     if (t.building) {
@@ -221,6 +238,15 @@ out geom;`;
       if (g && g.length >= 2) out.bridges.push({ p: g.flat(), kind: t.highway, name: t['name:en'] || t.name || '' });
       continue;
     }
+    if (t.natural === 'coastline') {
+      if (geoms[0]) coast.push(geoms[0]);
+      continue;
+    }
+    if (t.railway === 'rail') {
+      const g = geoms[0] && ring(geoms[0], 1);
+      if (g && g.length >= 2) out.rails.push(g.flat());
+      continue;
+    }
     if (t.historic === 'city_wall' || t.barrier === 'city_wall') {
       const g = geoms[0] && ring(geoms[0], 1);
       if (g) out.walls.push(g.flat());
@@ -230,6 +256,34 @@ out geom;`;
       const g = ring(geom, 2);
       if (g.length >= 3 && area(g) > 200) out.green.push({ p: g.flat(), kind: t.natural === 'wood' || t.landuse === 'forest' ? 'wood' : 'grass' });
     }
+  }
+  const centreDist = (b) => {
+    let sx = 0;
+    let sz = 0;
+    for (let i = 0; i < b.p.length; i += 2) {
+      sx += b.p[i];
+      sz += b.p[i + 1];
+    }
+    return Math.hypot(sx, sz) / (b.p.length / 2);
+  };
+  out.buildings = out.buildings.map((b) => [b, centreDist(b)]).sort((a, b) => a[1] - b[1]).slice(0, 2600).map(([b]) => b);
+  for (const chain of joinRings(coast)) {
+    const pts = chain.map((g) => proj(g.lat, g.lon));
+    if (pts.length < 2) continue;
+    const closed = pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1];
+    if (closed) continue;
+    const [ax, az] = pts[0];
+    const [bx, bz] = pts.at(-1);
+    const len = Math.hypot(bx - ax, bz - az) || 1;
+    const rx = -(bz - az) / len;
+    const rz = (bx - ax) / len;
+    const far2 = 40000;
+    const sea = [...simplify(pts, 3), [bx + rx * far2 + (bx - ax) / len * far2, bz + rz * far2 + (bz - az) / len * far2], [ax + rx * far2 - (bx - ax) / len * far2, az + rz * far2 - (bz - az) / len * far2]];
+    out.water.push({ p: sea.flat(), holes: [], name: 'sea' });
+  }
+  for (const f of cfg.features ?? []) {
+    const [fx, fz] = f.lat ? proj(f.lat, f.lon) : [0, 0];
+    out.features.push({ kind: f.kind, x: fx, z: fz });
   }
   for (const x of cfg.extra ?? []) {
     const [ex, ez] = proj(x.lat, x.lon);
