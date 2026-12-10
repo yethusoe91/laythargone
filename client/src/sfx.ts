@@ -116,6 +116,18 @@ export function playChime(c: BaseAudioContext, dest: AudioNode, t0: number, win:
   });
 }
 
+let soundOn = localStorage.getItem('sound') !== 'off';
+
+export function isSoundOn(): boolean {
+  return soundOn;
+}
+
+export function setSound(on: boolean): void {
+  soundOn = on;
+  localStorage.setItem('sound', on ? 'on' : 'off');
+  if (!on) setScrape(false);
+}
+
 export function unlockSfx(): void {
   audio();
 }
@@ -123,6 +135,7 @@ export function unlockSfx(): void {
 export function setScrape(on: boolean): void {
   const a = audio();
   if (!a) return;
+  if (on && !soundOn) return;
   if (on && !scrape) scrape = buildScrape(a, a.destination, a.currentTime);
   else if (!on && scrape) {
     scrape.stop(a.currentTime);
@@ -132,14 +145,14 @@ export function setScrape(on: boolean): void {
 
 export function chime(win: boolean): void {
   const a = audio();
-  if (!a) return;
+  if (!a || !soundOn) return;
   playSnap(a, a.destination, a.currentTime);
   playChime(a, a.destination, a.currentTime + 0.18, win);
 }
 
 export function snap(): void {
   const a = audio();
-  if (!a) return;
+  if (!a || !soundOn) return;
   const g = a.createGain();
   g.gain.value = 0.45;
   g.connect(a.destination);

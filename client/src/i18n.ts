@@ -1,4 +1,7 @@
-export type Lang = 'en' | 'my';
+import { TH } from './i18n-th.ts';
+
+export type Lang = 'en' | 'my' | 'th';
+export const LANGS: [Lang, string][] = [['my', 'မြန်မာ'], ['en', 'English'], ['th', 'ไทย']];
 
 const dict = {
   tagline: ['Kite fighting with friends', 'သူငယ်ချင်းတွေနဲ့ စွန်လွှတ်ပွဲ'],
@@ -30,7 +33,7 @@ const dict = {
   lobby: ['Room', 'အခန်း'],
   share: ['Send this to friends', 'ဒီလင့်ကို သူငယ်ချင်းတွေဆီ ပို့ပါ'],
   copy: ['Copy link', 'လင့်ကူးမည်'],
-  copied: ['Copied!', 'ကူးပြီး!'],
+  copied: ['Copied!', 'ကူးယူပြီးပြီ!'],
   switchTeam: ['Switch team', 'အသင်းပြောင်းမည်'],
   changeKite: ['Change kite', 'စွန်ပြောင်းမည်'],
   changePlace: ['Change place', 'နေရာပြောင်းမည်'],
@@ -45,7 +48,7 @@ const dict = {
   tipsAgain: ['Show tips again', 'အကြံပြုချက်တွေ ပြန်ပြမယ်'],
   tipsReset: ['Tips will show again in your next match.', 'နောက်ပွဲမှာ အကြံပြုချက်တွေ ပြန်ပြမယ်။'],
   compass: ['Wind: arrow shows where it blows', 'လေ: မြှားက လေတိုက်ရာ'],
-  changePlaceNote: ['Everyone in the room moves there', 'အခန်းထဲက အားလုံး ပြောင်းရွှေ့မည်'],
+  changePlaceNote: ['Everyone in the room moves there', 'အခန်းထဲက လူအားလုံး ဒီနေရာကို ပြောင်းသွားမယ်'],
   kiteSave: ['Use this kite', 'ဒီစွန်ကို သုံးမယ်'],
   switchTo: ['Switch to {team}', '{team} ဘက် ပြောင်းမည်'],
   switchBlocked: ['That team is full, or your team would be left empty.', 'ဟိုအသင်း ပြည့်နေသည် (သို့) ကိုယ့်အသင်းမှာ လူမကျန်တော့ပါ။'],
@@ -116,7 +119,7 @@ const dict = {
   gotIt: ['Got it', 'ရပြီ'],
   voiceBlocked: ['Mic blocked. Allow the microphone for this site, then try again.', 'မိုက်ပိတ်ထားသည်။ ဒီဆိုက်အတွက် မိုက်ခွင့်ပြုပြီး ထပ်ကြိုးစားပါ။'],
   voiceNeedsHttps: ['Voice chat needs the secure link:', 'အသံစကားပြောရန် လုံခြုံသောလင့်ကို ဖွင့်ပါ:'],
-  voiceOff: ['Leave voice', 'အသံမှ ထွက်မည်'],
+  voiceOff: ['Leave voice', 'အသံစကားပြောမှ ထွက်မည်'],
   touching: ['Strings touching!', 'ကြိုးချင်း ထိနေပြီ!'],
   touchingSub: ['Keep pulling to cut!', 'ဆက်ဆွဲ၊ ဖြတ်လိုက်!'],
   safeLine: ['Short line = safe. Let out to fight', 'ကြိုးတို = လုံခြုံ။ လွှတ်ပြီး တိုက်ပါ'],
@@ -143,7 +146,7 @@ const dict = {
   colourTrim: ['Trim', 'အနားသတ်'],
   stringNote: ['Stronger string is harder to cut but shorter.', 'ကြိုးခိုင်လေ ဖြတ်ရခက်လေ၊ ဒါပေမဲ့ တိုလေ။'],
   voiceTitle: ['Voice chat', 'အသံ စကားပြော'],
-  soloNote: ['A real match against bots, no waiting. Uses the size, target and time from Create room.', 'စောင့်စရာမလို Bot တွေနဲ့ တကယ့်ပွဲ။ အခန်းဆောက်ရာက အရွယ်၊ ပစ်မှတ်၊ အချိန်ကို သုံးမယ်။'],
+  soloNote: ['A real match against bots. No waiting.', 'Bot တွေနဲ့ တကယ့်ပွဲ။ စောင့်စရာမလို။'],
   soloGo: ['Start', 'စမယ်'],
   easy: ['Easy', 'လွယ်'],
   normal: ['Normal', 'ပုံမှန်'],
@@ -164,11 +167,22 @@ const dict = {
   coach5: ['Strings touching! Keep holding PULL or LET OUT until it cuts', 'ကြိုးထိပြီ! ပြတ်တဲ့အထိ ဆွဲ (သို့) လွှတ် ဆက်ဖိထားပါ'],
   coach6: ['You cut it! 🎉 Now play with friends. Cut more targets for practice.', 'ဖြတ်နိုင်ပြီ! 🎉 သူငယ်ချင်းတွေနဲ့ ကစားလို့ရပြီ။'],
   step: ['Step {n} of {m}', 'အဆင့် {n} / {m}'],
+  diffEasy: ['Easy wind', 'လေငြိမ်'],
+  diffMedium: ['Medium wind', 'လေအသင့်အတင့်'],
+  diffHard: ['Strong wind', 'လေပြင်း'],
+  settings: ['Settings', 'ဆက်တင်'],
+  language: ['Language', 'ဘာသာစကား'],
+  sound: ['Sound', 'အသံ'],
+  soundOn: ['On', 'ဖွင့်'],
+  soundOff: ['Off', 'ပိတ်'],
+  display: ['Display', 'မျက်နှာပြင်'],
+  help: ['Help', 'အကူအညီ'],
 } satisfies Record<string, [string, string]>;
 
 export type Key = keyof typeof dict;
 
-let lang: Lang = (localStorage.getItem('lang') as Lang) || 'en';
+const saved = localStorage.getItem('lang') as Lang | null;
+let lang: Lang = saved && ['en', 'my', 'th'].includes(saved) ? saved : 'en';
 
 export function getLang(): Lang {
   return lang;
@@ -177,10 +191,11 @@ export function getLang(): Lang {
 export function setLang(l: Lang): void {
   lang = l;
   localStorage.setItem('lang', l);
+  document.documentElement.lang = l;
 }
 
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  let s = dict[key][lang === 'en' ? 0 : 1];
+  let s: string = lang === 'th' ? (TH[key] ?? dict[key][0]) : dict[key][lang === 'en' ? 0 : 1];
   for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
   return s;
 }

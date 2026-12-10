@@ -23,7 +23,11 @@ import type { BotLevel, LiveWeather, RoomInfo, RoomSettings, ScoreLine } from '.
 import { weatherIcon } from '../../shared/weather.ts';
 import * as sfx from './sfx.ts';
 import { Game, resetTips, type Gfx } from './game.ts';
-import { getLang, setLang, t, type Key } from './i18n.ts';
+import { getLang, LANGS, setLang, t, type Key, type Lang } from './i18n.ts';
+import { isSoundOn, setSound } from './sfx.ts';
+import { windDifficulty } from '../../shared/sim.ts';
+import { MAX_GAME_WIND, MIN_GAME_WIND } from '../../shared/weather.ts';
+
 import { drawKitePreview } from './kiteArt.ts';
 import { Net } from './net.ts';
 import { Voice } from './voice.ts';
@@ -77,6 +81,8 @@ interface Session {
   token: string;
   at: number;
 }
+
+let tipsNote = false;
 
 const SESSION_KEY = 'session';
 const RESUME_WINDOW_MS = 30_000;
@@ -183,7 +189,23 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 function langToggle() {
-  return `<button class="lang" data-act="lang">${getLang() === 'en' ? 'မြန်မာ' : 'English'}</button>`;
+  return `<button class="lang settings-btn" data-act="settings" aria-label="${t('settings')}" title="${t('settings')}">⚙ <span>${LANGS.find(([l]) => l === getLang())![1]}</span></button>`;
+}
+
+function settingsBody(): string {
+  const chip = (on: boolean, attrs: string, label: string) => `<button class="chip${on ? ' sel' : ''}" ${attrs}>${label}</button>`;
+  return `<label>🌐 ${t('language')}</label><div class="chips">${LANGS.map(([l, name]) => chip(getLang() === l, `data-lang="${l}"`, name)).join('')}</div>
+    <label>🖥 ${t('display')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => chip(game.gfx === g, `data-gfx="${g}"`, t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow'))).join('')}</div>
+    <div class="chips stats-chip">${document.fullscreenEnabled ? chip(!!document.fullscreenElement, 'data-act="fullscreen"', `⛶ ${t('fullscreen')}`) : ''}${chip(statsOn, 'data-act="stats"', `📊 ${t('stats')}`)}</div>
+    <label>🔊 ${t('sound')}</label><div class="chips">${chip(isSoundOn(), 'data-sound="1"', t('soundOn'))}${chip(!isSoundOn(), 'data-sound="0"', t('soundOff'))}</div>
+    <label>💡 ${t('help')}</label><div class="chips"><button class="chip" data-act="tipsAgain">${t('tipsAgain')}</button></div>${tipsNote ? `<p class="note">${t('tipsReset')}</p>` : ''}`;
+}
+
+let settingsOpen = false;
+
+function settingsModal(): string {
+  if (!settingsOpen) return '';
+  return modal({ title: `⚙ ${t('settings')}`, cls: 'settings-modal', body: settingsBody(), foot: `<span></span><button class="primary" data-act="closeModal">${t('gotIt')}</button>` });
 }
 
 let shownStep = '';
@@ -250,10 +272,19 @@ function brand() {
   return `<span class="brand"><span class="brand-kite">🪁</span><span><span class="brand-name">Laythargone</span><small>${t('tagline')}</small></span></span>`;
 }
 
+function difficultyChip(l: LocationDef, w: LiveWeather | undefined) {
+  const kmh = Math.min(MAX_GAME_WIND, Math.max(MIN_GAME_WIND, w ? w.wind : l.windBase));
+  const share = w ? Math.sin(((w.dir + 180 - l.facing) * Math.PI) / 180) : 0;
+  const d = windDifficulty(kmh, share);
+  const [icon, key]: [string, Key] = d === 'easy' ? ['🍃', 'diffEasy'] : d === 'medium' ? ['🌬', 'diffMedium'] : ['💨', 'diffHard'];
+  return `<span class="diff-chip ${d}">${icon} ${t(key)}</span>`;
+}
+
 function placeWeather(l: LocationDef) {
   const w = serverInfo?.weather?.[l.id];
-  if (!w) return `<small>🌬 ${l.windBase} km/h · ☀ ${l.tempC}°</small>`;
-  return `<small class="live-wx" title="${t('live')}"><i></i>${weatherIcon(w)} ${w.temp}° · 🌬 ${w.wind} km/h</small>`;
+  const chip = difficultyChip(l, w);
+  if (!w) return `<small>🌬 ${l.windBase} km/h · ☀ ${l.tempC}°</small>${chip}`;
+  return `<small class="live-wx" title="${t('live')}"><i></i>${weatherIcon(w)} ${w.temp}° · 🌬 ${w.wind} km/h</small>${chip}`;
 }
 
 const OSM_CREDIT = 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
@@ -542,16 +573,13 @@ function switchRow(): string {
   return `<label>${t('team')}</label><div class="switch-row"><button data-act="switch"${ok ? '' : ' disabled'}>⇄ ${t('switchTo', { team: t(other) })}</button>${ok ? '' : `<small class="note">${t('switchBlocked')}</small>`}</div>`;
 }
 
-let tipsNote = false;
-
 function renderMenu() {
   return `<div class="modal-back menu-back"><div class="panel modal menu" role="dialog" aria-modal="true">
     <header class="panel-head"><h2>${t('menu')}</h2><div class="head-tools">${fsButton()}${langToggle()}</div></header>
     <div class="panel-body">
       ${switchRow()}
       ${voiceMenu()}
-      <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
-      <div class="chips stats-chip"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button><button class="chip" data-act="tipsAgain">💡 ${t('tipsAgain')}</button></div>${tipsNote ? `<p class="note">${t('tipsReset')}</p>` : ''}
+      ${settingsBody()}
       ${findLocation(state.room?.settings.location ?? '').real ? `<p class="osm-credit">${OSM_CREDIT}</p>` : ''}
       <details class="help-list"><summary>${t('controls')}</summary><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></details>
     </div>
@@ -589,7 +617,7 @@ function render() {
       break;
   }
   if (screens.contains(voiceEl)) document.body.append(voiceEl);
-  screens.innerHTML = html + iosHelp();
+  screens.innerHTML = html + (state.step === 'game' ? '' : settingsModal()) + iosHelp();
   screens.className = html ? 'open' : '';
   const slot = screens.querySelector('.voice-slot');
   if (slot) slot.append(voiceEl);
@@ -648,10 +676,9 @@ function act(action: string) {
       iosHelpOpen = false;
       render();
       break;
-    case 'lang':
-      setLang(getLang() === 'en' ? 'my' : 'en');
+    case 'settings':
+      settingsOpen = true;
       render();
-      if (state.room && state.step === 'game') game.hud.mount(state.room, state.me);
       break;
     case 'toPlace':
       go('place');
@@ -735,6 +762,7 @@ function act(action: string) {
       render();
       break;
     case 'closeModal':
+      settingsOpen = false;
       state.placePick = false;
       state.mode = null;
       state.error = '';
@@ -782,7 +810,8 @@ function act(action: string) {
 }
 
 screens.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).dataset.close && (state.mode || state.placePick)) {
+  if ((e.target as HTMLElement).dataset.close && (state.mode || state.placePick || settingsOpen)) {
+    settingsOpen = false;
     state.placePick = false;
     state.mode = null;
     state.error = '';
@@ -821,6 +850,16 @@ screens.addEventListener('click', (e) => {
     const on = d.bots === '1';
     if (state.step === 'lobby') net.send({ t: 'bots', on });
     else state.settings.bots = on;
+    return render();
+  }
+  if (d.lang) {
+    setLang(d.lang as Lang);
+    render();
+    if (state.room && state.step === 'game') game.hud.mount(state.room, state.me);
+    return;
+  }
+  if (d.sound !== undefined) {
+    setSound(d.sound === '1');
     return render();
   }
   if (d.vchan) {
@@ -868,7 +907,8 @@ game.onInput = (input) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (state.mode || state.placePick)) {
+  if (e.key === 'Escape' && (state.mode || state.placePick || settingsOpen)) {
+    settingsOpen = false;
     state.placePick = false;
     state.mode = null;
     state.error = '';

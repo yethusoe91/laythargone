@@ -2715,3 +2715,32 @@ details.help-list summary {
     max-width: min(440px, calc(100vw - 340px));
   }
 }
+
+.diff-chip {
+  align-self: flex-start;
+  margin: 4px 12px 0;
+  padding: 2px 8px !important;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.diff-chip.easy {
+  color: #b9f5c9;
+  background: rgba(31, 120, 70, 0.55);
+}
+.diff-chip.medium {
+  color: #ffe3a3;
+  background: rgba(160, 110, 20, 0.55);
+}
+.diff-chip.hard {
+  color: #ffc2b8;
+  background: rgba(170, 40, 30, 0.6);
+}
+.settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.panel.modal.settings-modal .chips {
+  margin-bottom: 4px;
+}
