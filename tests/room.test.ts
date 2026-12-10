@@ -412,3 +412,22 @@ describe('kite hitting the ground', () => {
     expect(crash && crash.t === 'cut' && crash.winner).toBe('');
   });
 });
+
+describe('quick play rooms', () => {
+  it('start at once, let strangers replace bots, and restart on their own', () => {
+    const room = new Room('QCK1', sanitizeSettings({ quick: true, location: 'bagan' }), () => {}, () => 0.5);
+    expect(room.settings).toMatchObject({ quick: true, bots: true, location: 'bagan' });
+    room.addHuman('h1', 'Mya', DEFAULT_KITE);
+    expect(room.phase).toBe('playing');
+    const size = room.settings.teamSize;
+    expect(room.players.size).toBe(size * 2);
+    room.addHuman('h2', 'Su', DEFAULT_KITE);
+    expect(room.players.size).toBe(size * 2);
+    expect(room.humans).toHaveLength(2);
+    for (let i = 3; i <= size * 2; i++) room.addHuman(`h${i}`, `P${i}`, DEFAULT_KITE);
+    expect(room.addHuman('extra', 'Late', DEFAULT_KITE)).toBeNull();
+    room.finish();
+    for (let i = 0; i < 260; i++) room.tick(0.05);
+    expect(room.phase).toBe('playing');
+  });
+});

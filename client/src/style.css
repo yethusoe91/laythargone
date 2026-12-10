@@ -2947,3 +2947,21 @@ details.help-list summary {
     transform: translateY(-14px) rotate(var(--h, 0deg));
   }
 }
+
+.mode.quick {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, rgba(232, 176, 75, 0.24), rgba(195, 54, 43, 0.12));
+}
+.modes {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 600px) {
+  .modes {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .modes {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

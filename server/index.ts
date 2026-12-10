@@ -7,7 +7,8 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { createHmac, randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMsg, IceServer, ServerMsg } from '../shared/protocol.ts';
+import type { ClientMsg, IceServer, RoomSettings, ServerMsg } from '../shared/protocol.ts';
+import { findLocation } from '../shared/config.ts';
 import { Room, makeCode, sanitizeSettings } from './room.ts';
 import { allWeather, startWeather } from './weather.ts';
 
@@ -206,6 +207,25 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
         created.addHuman(id, msg.name, msg.kite, msg.team);
         playerRoom.set(id, created);
         welcome(ws, id, created);
+        break;
+      }
+      case 'quick': {
+        leave(id);
+        const location = findLocation(String(msg.location ?? '')).id;
+        const open = [...rooms.values()].filter((r) => r.settings.quick && r.phase !== 'ended' && r.humans.length < r.settings.teamSize * 2);
+        open.sort((a, b) => Number(b.settings.location === location) - Number(a.settings.location === location) || b.humans.length - a.humans.length);
+        let target = open[0];
+        if (!target) {
+          let code = makeCode();
+          while (rooms.has(code)) code = makeCode();
+          let created: Room;
+          created = new Room(code, sanitizeSettings({ location, quick: true } as RoomSettings), roomSender(() => created));
+          rooms.set(code, created);
+          target = created;
+        }
+        if (!target.addHuman(id, msg.name, msg.kite)) return sendTo(ws, { t: 'error', message: 'Room is full' });
+        playerRoom.set(id, target);
+        welcome(ws, id, target);
         break;
       }
       case 'join': {

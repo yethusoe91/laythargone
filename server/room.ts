@@ -44,6 +44,8 @@ import {
 } from '../shared/sim.ts';
 
 const BOARD_REFRESH = 2;
+export const QUICK_SIZE = 3;
+const QUICK_RESTART = 12;
 
 const LEVEL_TUNING: Record<BotLevel, { skill: number; mult: number }> = {
   easy: { skill: 0.2, mult: 0.6 },
@@ -81,6 +83,7 @@ export function makeCode(rng: () => number = Math.random): string {
 export function sanitizeSettings(s: Partial<RoomSettings> | undefined): RoomSettings {
   const pick = (list: number[], v: unknown, d: number) => (list.includes(Number(v)) ? Number(v) : d);
   const solo = BOT_LEVELS.find((l) => l === s?.solo);
+  if (s?.quick) return { location: findLocation(String(s.location ?? '')).id, teamSize: QUICK_SIZE, targetCuts: 8, duration: 300, bots: true, quick: true };
   if (s?.practice) return { location: findLocation(String(s.location ?? '')).id, teamSize: 1, targetCuts: 5, duration: 300, practice: true, bots: true };
   return {
     location: findLocation(String(s?.location ?? '')).id,
@@ -113,6 +116,7 @@ export class Room {
   touch: [string, string][] = [];
   private seq = 0;
   private dirty = true;
+  private restartIn = 0;
   private boardKey = '';
   private boardAt = -Infinity;
 
@@ -133,6 +137,7 @@ export class Room {
 
   addHuman(id: string, name: string, kite: KiteConfig, preferred?: Team): RoomPlayer | null {
     if ((this.settings.practice || this.settings.solo) && this.humans.length > 0) return null;
+    if (this.settings.quick && this.humans.length >= this.settings.teamSize * 2) return null;
     const counts = { blue: 0, red: 0 };
     for (const p of this.humans) counts[p.team]++;
     const team = assignTeam(counts, this.settings.teamSize, preferred);
@@ -142,7 +147,7 @@ export class Room {
     this.players.set(id, player);
     if (!this.hostId) this.hostId = id;
     this.layout();
-    if (this.settings.practice || this.settings.solo) this.start(id);
+    if ((this.settings.practice || this.settings.solo || this.settings.quick) && this.phase === 'lobby') this.start(id);
     return player;
   }
 
@@ -269,6 +274,10 @@ export class Room {
   }
 
   tick(dt: number): void {
+    if (this.phase === 'ended' && this.settings.quick && this.humans.length) {
+      this.restartIn -= dt;
+      if (this.restartIn <= 0) this.start(this.hostId);
+    }
     if (this.phase !== 'playing') {
       this.flush();
       return;
@@ -338,6 +347,7 @@ export class Room {
 
   finish(): void {
     this.phase = 'ended';
+    this.restartIn = QUICK_RESTART;
     const { blue, red } = this.scores;
     this.winner = blue === red ? 'draw' : blue > red ? 'blue' : 'red';
     this.dirty = true;

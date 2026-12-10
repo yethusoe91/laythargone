@@ -21,6 +21,7 @@ export interface RoomSettings {
   duration: number;
   practice?: boolean;
   solo?: BotLevel;
+  quick?: boolean;
   bots: boolean;
 }
 
@@ -91,6 +92,7 @@ export interface CutMsg {
 export type ClientMsg =
   | { t: 'create'; name: string; kite: KiteConfig; settings: RoomSettings; team?: Team }
   | { t: 'join'; code: string; name: string; kite: KiteConfig; team?: Team }
+  | { t: 'quick'; name: string; kite: KiteConfig; location: string; pid?: string }
   | { t: 'input'; steer: number; pull: boolean; letOut: boolean }
   | { t: 'state'; life: number; phi: number; theta: number; len: number; heading: number; pulling: boolean; letOut: boolean }
   | { t: 'switch' }
