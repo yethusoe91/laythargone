@@ -406,7 +406,7 @@ export class Game {
     }
     const data = await pending;
     if (!data || key !== this.sceneryKey) return;
-    const real = buildRealScenery(loc, data, anchors, this.low);
+    const real = buildRealScenery(loc, data, anchors, this.low, this.turn);
     if (key !== this.sceneryKey) {
       disposeTree(real);
       return;

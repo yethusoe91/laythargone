@@ -1308,7 +1308,22 @@ function inPoly(x: number, z: number, pts: [number, number][]) {
   return c;
 }
 
-export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x: number; y: number; z: number }[], low = false): THREE.Group {
+const VIEW_LENGTH = 200;
+const VIEW_HALF_WIDTH = 150;
+
+function blocksView(pts: [number, number][], cx: number, cz: number, turn: number): boolean {
+  if (!turn) return false;
+  const fx = Math.sin(turn);
+  const fz = -Math.cos(turn);
+  const inside = (x: number, z: number) => {
+    const along = x * fx + z * fz;
+    const across = Math.abs(x * fz - z * fx);
+    return along > -20 && along < VIEW_LENGTH && across < VIEW_HALF_WIDTH;
+  };
+  return inside(cx, cz) || pts.some(([x, z]) => inside(x, z));
+}
+
+export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x: number; y: number; z: number }[], low = false, turn = 0): THREE.Group {
   const reach = low ? 600 : 1200;
   const treeShare = low ? 0.4 : 1;
   const g = new THREE.Group();
@@ -1392,7 +1407,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
       const [cx, cz] = pts.reduce(([sx, sz], [x, z]) => [sx + x / pts.length, sz + z / pts.length], [0, 0]);
       return { pts, h: b.h, cx, cz, d: Math.hypot(cx, cz) };
     })
-    .filter((b) => b.d <= reach)
+    .filter((b) => b.d <= reach && !blocksView(b.pts, b.cx, b.cz, turn))
     .sort((a, b) => a.d - b.d)
     .slice(0, low ? 1000 : 2500);
   for (const b of placedBuildings) {
