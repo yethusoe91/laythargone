@@ -465,8 +465,9 @@ export class Room {
 
   private addBot(team: Team): void {
     const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${this.seq}`;
     const pick = <T>(arr: T[]) => arr[Math.floor(this.rng() * arr.length)];
+    const free = BOT_NAMES.filter((n) => !used.has(n));
+    const name = free.length ? pick(free) : `Bot ${this.seq}`;
     const shape = pick(SHAPES);
     const festival = activeEvent()?.pattern;
     const kite: KiteConfig = {

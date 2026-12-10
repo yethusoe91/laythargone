@@ -431,3 +431,21 @@ describe('quick play rooms', () => {
     expect(room.phase).toBe('playing');
   });
 });
+
+describe('bot names', () => {
+  it('picks different names across matches and never repeats within one', () => {
+    const seen = new Set<string>();
+    let seed = 7;
+    const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let i = 0; i < 40; i++) {
+      const room = new Room('NAME', sanitizeSettings({ location: 'pyithu', teamSize: 5, bots: true }), () => {}, rng);
+      room.addHuman('h', 'Mya', DEFAULT_KITE);
+      room.start('h');
+      const bots = room.info().players.filter((p) => p.bot).map((p) => p.name);
+      expect(new Set(bots).size).toBe(bots.length);
+      bots.forEach((n) => seen.add(n));
+    }
+    expect(seen.has('Lin')).toBe(true);
+    expect(seen.size).toBe(13);
+  });
+});
