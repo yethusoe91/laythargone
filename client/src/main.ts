@@ -26,7 +26,7 @@ import { Game, resetTips, type Gfx } from './game.ts';
 import { getLang, LANGS, setLang, t, type Key, type Lang } from './i18n.ts';
 import { isSoundOn, setSound } from './sfx.ts';
 import { activeEvent, EVENTS, type FestivalEvent } from '../../shared/events.ts';
-import { windDifficulty } from '../../shared/sim.ts';
+import { fieldFacing, windDifficulty } from '../../shared/sim.ts';
 import { MAX_GAME_WIND, MIN_GAME_WIND } from '../../shared/weather.ts';
 
 import { drawKitePreview } from './kiteArt.ts';
@@ -295,7 +295,7 @@ function brand() {
 
 function difficultyChip(l: LocationDef, w: LiveWeather | undefined) {
   const kmh = Math.min(MAX_GAME_WIND, Math.max(MIN_GAME_WIND, w ? w.wind : l.windBase));
-  const share = w ? Math.sin(((w.dir + 180 - l.facing) * Math.PI) / 180) : 0;
+  const share = w ? Math.sin(((w.dir + 180 - fieldFacing(l.facing, w.dir)) * Math.PI) / 180) : 0;
   const d = windDifficulty(kmh, share);
   const [icon, key]: [string, Key] = d === 'easy' ? ['🍃', 'diffEasy'] : d === 'medium' ? ['🌬', 'diffMedium'] : ['💨', 'diffHard'];
   return `<span class="diff-chip ${d}">${icon} ${t(key)}</span>`;

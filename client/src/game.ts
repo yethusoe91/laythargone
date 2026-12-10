@@ -21,6 +21,7 @@ const SNAP_DIST = 6;
 const STATE_SEND_MS = 50;
 const KITE_SCALE = 2.6;
 const LINE_POINTS = 18;
+const UP = new THREE.Vector3(0, 1, 0);
 const ARM_UP = 2.1;
 const ARM_DOWN = 0.15;
 
@@ -353,21 +354,32 @@ export class Game {
     this.fpsWindow = { start: 0, frames: 0 };
   }
 
-  setLocation(loc: LocationDef, anchors: Vec3[]): void {
-    const key = `${loc.id}|${anchors.map((a) => `${a.x},${a.z}`).join(';')}`;
+  setLocation(loc: LocationDef, anchors: Vec3[], facing = loc.facing): void {
+    const turn = ((((facing - loc.facing) % 360) + 540) % 360) - 180;
+    const key = `${loc.id}|${turn}|${anchors.map((a) => `${a.x},${a.z}`).join(';')}`;
     if (key === this.sceneryKey) return;
     this.sceneryKey = key;
     this.loc = loc;
+    this.facing = facing;
+    this.turn = (turn * Math.PI) / 180;
+    const local = anchors.map((a) => {
+      const v = new THREE.Vector3(a.x, a.y, a.z).applyAxisAngle(UP, -this.turn);
+      return { x: v.x, y: v.y, z: v.z };
+    });
     if (this.scenery) {
       this.world.remove(this.scenery);
       disposeTree(this.scenery);
     }
-    this.scenery = buildScenery(loc, anchors);
+    this.scenery = buildScenery(loc, local);
+    this.scenery.rotation.y = this.turn;
     this.world.add(this.scenery);
     this.buildSky(loc);
     this.buildBackgroundKites();
-    if (loc.real) void this.loadReal(loc, anchors, key);
+    if (loc.real) void this.loadReal(loc, local, key);
   }
+
+  private facing = 0;
+  private turn = 0;
 
   private realCache = new Map<string, Promise<RealPlace | null>>();
 
@@ -390,6 +402,7 @@ export class Game {
       this.world.remove(this.scenery);
       disposeTree(this.scenery);
     }
+    real.rotation.y = this.turn;
     this.scenery = real;
     this.world.add(real);
     if (this.scene.fog instanceof THREE.Fog) {
@@ -482,7 +495,7 @@ export class Game {
   private viewBearing(): number {
     const d = this.camera.getWorldDirection(this.tmpDir);
     const yaw = (Math.atan2(d.x, -d.z) * 180) / Math.PI;
-    return (((this.loc?.facing ?? 0) + yaw) % 360 + 360) % 360;
+    return ((this.facing + yaw) % 360 + 360) % 360;
   }
 
   private readonly tmpDir = new THREE.Vector3();
@@ -651,7 +664,7 @@ export class Game {
   setRoom(room: RoomInfo): void {
     this.room = room;
     const loc = findLocation(room.settings.location);
-    this.setLocation(loc, room.players.map((p) => p.anchor));
+    this.setLocation(loc, room.players.map((p) => p.anchor), room.facing);
     const ids = new Set(room.players.map((p) => p.id));
     for (const [id, v] of this.visuals) {
       if (!ids.has(id)) this.removeVisual(id, v);

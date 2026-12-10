@@ -56,6 +56,16 @@ export function windFeel(wind: number): number {
   return clamp(1 + (0.35 * (wind * 18 - 18)) / 14, 0.75, 1.3);
 }
 
+export const MAX_TURN = 45;
+export const MAX_LEFTOVER = 30;
+
+export function fieldFacing(baseFacing: number, windFromDeg: number | null | undefined): number {
+  if (windFromDeg === null || windFromDeg === undefined || !Number.isFinite(windFromDeg)) return baseFacing;
+  const off = ((((windFromDeg + 180 - baseFacing) % 360) + 540) % 360) - 180;
+  const turn = Math.abs(off) <= MAX_TURN + MAX_LEFTOVER ? clamp(off, -MAX_TURN, MAX_TURN) : off;
+  return (((baseFacing + turn) % 360) + 360) % 360;
+}
+
 export function crosswind(windFromDeg: number | null | undefined, facingDeg: number, wind: number): number {
   if (windFromDeg === null || windFromDeg === undefined || !Number.isFinite(windFromDeg)) return 0;
   const rel = ((windFromDeg + 180 - facingDeg) * Math.PI) / 180;

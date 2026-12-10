@@ -64,6 +64,7 @@ export interface RoomInfo {
   settings: RoomSettings;
   players: PlayerInfo[];
   winner: Team | 'draw' | null;
+  facing: number;
 }
 
 export type KiteSnap = [

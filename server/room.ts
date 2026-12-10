@@ -26,6 +26,7 @@ import {
   kitePosition,
   newKite,
   stringBow,
+  fieldFacing,
   CRASH_ANGLE,
   CRASH_SECONDS,
   crosswind,
@@ -119,6 +120,7 @@ export class Room {
   timeLeft: number;
   wind = 1;
   cross = 0;
+  facing = 0;
   winner: RoomInfo['winner'] = null;
   voice = new Set<string>();
   touch: [string, string][] = [];
@@ -138,6 +140,7 @@ export class Room {
     this.code = code;
     this.settings = settings;
     this.timeLeft = settings.duration;
+    this.aimField();
   }
 
   get humans(): RoomPlayer[] {
@@ -263,6 +266,7 @@ export class Room {
   start(byId: string): void {
     if (byId !== this.hostId || this.phase === 'playing' || !this.canStart) return;
     for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
+    this.aimField();
     if (this.settings.bots) for (const team of ['blue', 'red'] as Team[]) {
       while ([...this.players.values()].filter((p) => p.team === team).length < this.settings.teamSize) this.addBot(team);
     }
@@ -299,7 +303,7 @@ export class Room {
     const { base, swing } = gameWind(loc.windBase, liveWeather(loc.id));
     const kmh = base + swing * Math.sin(this.time / 17) + (swing / 2) * Math.sin(this.time / 5.3);
     this.wind = kmh / 18;
-    this.cross = crosswind(liveWeather(loc.id)?.dir, loc.facing, this.wind) * (0.85 + 0.15 * Math.sin(this.time / 7));
+    this.cross = crosswind(liveWeather(loc.id)?.dir, this.facing, this.wind) * (0.85 + 0.15 * Math.sin(this.time / 7));
 
     const all = [...this.players.values()];
     for (const p of all) {
@@ -425,7 +429,7 @@ export class Room {
     const players: PlayerInfo[] = [...this.players.values()]
       .sort((a, b) => a.joinOrder - b.joinOrder)
       .map((p) => ({ id: p.id, name: p.name, team: p.team, kite: p.kiteConfig, bot: p.bot, anchor: p.anchor, maxLine: p.maxLine, away: p.away, slot: p.joinOrder }));
-    return { code: this.code, hostId: this.hostId, phase: this.phase, settings: this.settings, players, winner: this.winner };
+    return { code: this.code, hostId: this.hostId, phase: this.phase, settings: this.settings, players, winner: this.winner, facing: this.facing };
   }
 
   private flush(): void {
@@ -494,8 +498,14 @@ export class Room {
     if (bot) this.players.delete(bot.id);
   }
 
+  private aimField(): void {
+    const loc = findLocation(this.settings.location);
+    this.facing = fieldFacing(loc.facing, liveWeather(loc.id)?.dir);
+  }
+
   private layout(): void {
     const loc = findLocation(this.settings.location);
+    if (this.phase !== 'playing') this.aimField();
     for (const team of ['blue', 'red'] as Team[]) {
       const side = team === 'blue' ? -1 : 1;
       const members = [...this.players.values()].filter((p) => p.team === team).sort((a, b) => Number(a.bot) - Number(b.bot) || a.joinOrder - b.joinOrder);
