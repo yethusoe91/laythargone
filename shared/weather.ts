@@ -7,7 +7,7 @@ const TWILIGHT_MIN = 40;
 export function gameWind(baseKmh: number, live: LiveWeather | null | undefined): { base: number; swing: number } {
   if (!live) return { base: baseKmh, swing: 4 };
   const base = Math.min(MAX_GAME_WIND, Math.max(MIN_GAME_WIND, live.wind));
-  const swing = Math.min(8, Math.max(2, (live.gust - live.wind) / 2));
+  const swing = Math.min(5, Math.max(2, (live.gust - live.wind) / 3));
   return { base, swing };
 }
 

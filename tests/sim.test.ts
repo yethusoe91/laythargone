@@ -284,3 +284,15 @@ describe('crosswind', () => {
     expect(idle.phi - calm.phi).toBeLessThan(0.5);
   });
 });
+
+describe('wind feel', () => {
+  it('keeps strong and weak wind within a playable band', async () => {
+    const { windFeel, windDifficulty } = await import('../shared/sim.ts');
+    expect(windFeel(32 / 18)).toBeLessThanOrEqual(1.3);
+    expect(windFeel(9 / 18)).toBeGreaterThanOrEqual(0.75);
+    expect(windFeel(1)).toBeCloseTo(1, 5);
+    expect(windDifficulty(8, 0)).toBe('easy');
+    expect(windDifficulty(18, 0.5)).toBe('medium');
+    expect(windDifficulty(28, 0.9)).toBe('hard');
+  });
+});

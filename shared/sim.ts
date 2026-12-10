@@ -49,10 +49,21 @@ export const LAUNCH_LINE = MIN_LINE;
 export const SAFE_LINE = 20;
 export const CROSS_DRIFT = 0.018;
 
+export function windFeel(wind: number): number {
+  return clamp(1 + (0.35 * (wind * 18 - 18)) / 14, 0.75, 1.3);
+}
+
 export function crosswind(windFromDeg: number | null | undefined, facingDeg: number, wind: number): number {
   if (windFromDeg === null || windFromDeg === undefined || !Number.isFinite(windFromDeg)) return 0;
   const rel = ((windFromDeg + 180 - facingDeg) * Math.PI) / 180;
-  return CROSS_DRIFT * Math.sin(rel) * wind;
+  return CROSS_DRIFT * Math.sin(rel) * windFeel(wind);
+}
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+export function windDifficulty(kmh: number, crossShare: number): Difficulty {
+  const score = kmh / 10 + Math.abs(crossShare) * 0.8;
+  return score < 1.5 ? 'easy' : score < 2.4 ? 'medium' : 'hard';
 }
 export const CONTACT_DIST = 1.0;
 export const HOOK_RELEASE_DIST = 2;
@@ -151,14 +162,15 @@ export function stepKite(k: KiteState, input: PlayerInput, dt: number, wind: num
     k.spinDir = Math.sign(steer);
   }
 
+  const feel = windFeel(wind);
   let speed: number;
   if (pull) {
-    speed = PULL_SPEED * (0.6 + 0.4 * wind);
+    speed = PULL_SPEED * (0.6 + 0.4 * feel);
     k.len = Math.max(MIN_LINE, k.len - REEL_RATE * dt);
   } else {
     if (steer === 0) k.heading += k.spinDir * SPIN_RATE * dt;
     speed = IDLE_SPEED;
-    k.theta -= (SAG_RATE * dt) / Math.max(0.5, wind);
+    k.theta -= (SAG_RATE * dt) / feel;
   }
   if (letOut) {
     k.len = Math.min(maxLine, k.len + LETOUT_RATE * dt);

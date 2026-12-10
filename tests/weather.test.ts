@@ -12,7 +12,7 @@ describe('weather', () => {
   it('keeps live wind inside the playable range', () => {
     expect(gameWind(16, live(2, 4)).base).toBe(MIN_GAME_WIND);
     expect(gameWind(16, live(80, 120)).base).toBe(MAX_GAME_WIND);
-    expect(gameWind(16, live(14, 30))).toEqual({ base: 14, swing: 8 });
+    expect(gameWind(16, live(14, 30))).toEqual({ base: 14, swing: 5 });
   });
 
   it('finds the sky phase from local time', () => {
