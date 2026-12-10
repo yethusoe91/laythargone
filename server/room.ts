@@ -61,7 +61,7 @@ const LEVEL_TUNING: Record<BotLevel, { skill: number; mult: number }> = {
   hard: { skill: 1, mult: 1.35 },
 };
 
-const BOT_NAMES = ['Ko Zaw', 'Ma Hnin', 'Aung Aung', 'Thura', 'Su Su', 'Min Min', 'Nilar', 'Kyaw Gyi', 'Phyo', 'Moe Moe', 'Zarni', 'Ei Ei'];
+const BOT_NAMES = ['Ko Thet', 'Ma Phyu', 'Maung Maung', 'Hla Hla', 'Ko Naing', 'Ma Khin', 'Tun Tun', 'Yadanar', 'Wai Yan', 'Htet Htet', 'Ko Lwin', 'Sandar', 'Lin'];
 const CLIENT_STATE_TIMEOUT = 0.5;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
