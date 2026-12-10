@@ -1150,7 +1150,7 @@ function voiceMarkup(): string {
         <button class="voice-x" data-v="off" aria-label="${t('voiceOff')}" title="${t('voiceOff')}">✕</button>
       </div>`;
     default:
-      return `<div class="voice-card"><button class="voice-join" data-v="join">🎙 ${t('voiceJoin')}</button>${voice.status === 'blocked' ? `<div class="voice-note">${t('voiceBlocked')}</div>` : ''}</div>`;
+      return `<div class="voice-card"><button class="voice-join" data-v="join" title="${t('voiceJoin')}">🎙 <span class="vlabel">${t('voiceJoin')}</span></button>${voice.status === 'blocked' ? `<div class="voice-note">${t('voiceBlocked')}</div>` : ''}</div>`;
   }
 }
 

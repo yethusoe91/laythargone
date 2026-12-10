@@ -210,7 +210,11 @@ export class Hud {
     const el = this.refs.coach;
     if (!el) return;
     el.hidden = !html;
-    if (!html) return;
+    const root = el.parentElement as HTMLElement;
+    if (!html) {
+      root.style.removeProperty('--coach-h');
+      return;
+    }
     const stepText = step ? `${step}/${total}` : '';
     if (this.refs.coachText.innerHTML !== html) {
       this.refs.coachText.innerHTML = html;
@@ -219,6 +223,7 @@ export class Hud {
       el.classList.add('pop');
     }
     this.refs.coachStep.textContent = stepText;
+    root.style.setProperty('--coach-h', `${el.offsetHeight}px`);
   }
 
   setPressed(pull: boolean, letOut: boolean): void {

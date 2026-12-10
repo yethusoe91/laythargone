@@ -1672,7 +1672,7 @@ input[type='range'] {
   }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   .panel.wide {
     width: min(920px, 100%);
   }
@@ -2112,7 +2112,7 @@ button.foot-note.link:hover {
   background: rgba(232, 176, 75, 0.22);
   color: var(--gold);
 }
-@media (max-width: 600px), (max-height: 520px) and (orientation: landscape) {
+@media (max-width: 600px), (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   .kite-tabs {
     display: flex;
   }
@@ -2307,7 +2307,7 @@ details.help-list summary {
   }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   #screens {
     padding: 8px;
   }
@@ -2708,7 +2708,7 @@ details.help-list summary {
     padding: 6px 9px 6px 10px;
   }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   .hud-coach {
     top: auto;
     bottom: 92px;
@@ -2745,7 +2745,7 @@ details.help-list summary {
   margin-bottom: 4px;
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   .hud-match {
     display: grid;
     grid-template-columns: auto auto auto;
@@ -2905,7 +2905,7 @@ details.help-list summary {
   }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   .hud-gauge {
     width: 132px;
     padding: 3px 8px 5px;
@@ -2960,7 +2960,7 @@ details.help-list summary {
     grid-template-columns: 1fr;
   }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
   .modes {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -3052,4 +3052,142 @@ ol.board .rank {
 }
 .chip.festival {
   border: 1px solid var(--gold);
+}
+
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
+  #hud {
+    --edge: 10px;
+    --col: 156px;
+  }
+  .hud-match {
+    left: var(--edge);
+    top: var(--edge);
+    width: var(--col);
+    height: 36px;
+    padding: 0 10px;
+    justify-content: space-between;
+    box-sizing: border-box;
+  }
+  .hud-compass {
+    left: calc(var(--edge) + var(--col) + 6px);
+    top: var(--edge);
+    width: 36px;
+    height: 36px;
+  }
+  .hud-compass .c-ring .c-n {
+    transform: translateY(-12px) rotate(var(--h, 0deg));
+    font-size: 8px;
+  }
+  .hud-compass .c-arrow {
+    inset: 7px;
+  }
+  .hud-compass .c-speed {
+    font-size: 8px;
+  }
+  .hud-gauge {
+    left: var(--edge);
+    top: calc(var(--edge) + 42px);
+    width: var(--col);
+    box-sizing: border-box;
+    padding: 5px 10px 6px;
+  }
+  .in-game #voice {
+    left: 10px;
+    top: 94px;
+    bottom: auto;
+  }
+  .in-game .voice-card {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .in-game .voice-card .voice-join,
+  .in-game .ptt {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 17px;
+    background: var(--panel) !important;
+    border: 1px solid var(--card-border);
+  }
+  .in-game .voice-join .vlabel {
+    display: none;
+  }
+  .hud-touch,
+  .hud-safe,
+  .hud-coach {
+    top: auto;
+    bottom: calc(var(--edge) + 4px);
+    max-width: calc(100vw - 340px);
+  }
+  .hud-touch,
+  .hud-safe {
+    white-space: nowrap;
+  }
+  .hud-touch small {
+    display: none;
+  }
+  #hud:has(.hud-coach:not([hidden])) .hud-touch,
+  #hud:has(.hud-coach:not([hidden])) .hud-safe {
+    bottom: calc(var(--edge) + var(--coach-h, 44px) + 10px);
+  }
+  .hud-feed {
+    top: var(--edge);
+  }
+}
+
+@media (max-height: 600px) and (orientation: landscape) and (pointer: coarse) {
+  .event-banner {
+    padding: 4px 10px;
+    margin-bottom: 6px;
+    gap: 8px;
+  }
+  .event-banner .ev-icon {
+    font-size: 18px;
+  }
+  .event-banner b {
+    display: inline;
+    font-size: 13px;
+  }
+  .event-banner small {
+    font-size: 11px;
+    margin-left: 6px;
+  }
+  .play-hint {
+    padding: 4px 10px;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .profile-strip {
+    padding: 4px 10px;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .modes {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding-top: 0;
+  }
+  .mode {
+    min-height: 0;
+    padding: 10px 10px 24px;
+    gap: 2px;
+  }
+  .mode small {
+    display: none;
+  }
+  .mode b {
+    font-size: 15px;
+  }
+  .mode-icon {
+    font-size: 24px;
+  }
+  .mode-go {
+    right: 10px;
+    bottom: 6px;
+    font-size: 15px;
+  }
 }
