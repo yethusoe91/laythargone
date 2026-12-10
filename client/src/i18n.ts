@@ -71,6 +71,7 @@ const dict = {
   firstTo: ['First to {n} cuts', 'ပထမဆုံး {n} ပြတ်'],
   cheer: ['ပြတ်ပြီဟေ့!', 'ပြတ်ပြီဟေ့!'],
   cheerSub: ['CUT!', 'ပြတ်သွားပြီ!'],
+  crashed: ['Your kite hit the ground!', 'စွန် မြေပြင်ကို ထိသွားပြီ!'],
   youWereCut: ['Your kite was cut!', 'မင်းစွန် ပြတ်သွားပြီ!'],
   respawn: ['New kite in a moment…', 'စွန်အသစ် ခဏနေရင် လာမယ်…'],
   streak: ['{n}x STREAK! +{p}', '{n} ဆက်တိုက်! +{p}'],

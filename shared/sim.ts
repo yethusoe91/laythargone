@@ -47,6 +47,9 @@ export const MIN_LINE = 12;
 export const START_LINE = 34;
 export const LAUNCH_LINE = MIN_LINE;
 export const SAFE_LINE = 20;
+export const GROUND_CLEAR = 0.3;
+export const CRASH_ANGLE = 0.12;
+export const CRASH_SECONDS = 4;
 export const CROSS_DRIFT = 0.018;
 
 export function windFeel(wind: number): number {
@@ -320,7 +323,7 @@ export function stringPath(from: Vec3, to: Vec3, sag: number, segments = STRING_
   const out: Vec3[] = [];
   for (let i = 0; i <= segments; i++) {
     const f = i / segments;
-    out.push({ x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f - Math.sin(f * Math.PI) * len * sag, z: from.z + (to.z - from.z) * f });
+    out.push({ x: from.x + (to.x - from.x) * f, y: Math.max(GROUND_CLEAR, from.y + (to.y - from.y) * f - Math.sin(f * Math.PI) * len * sag), z: from.z + (to.z - from.z) * f });
   }
   return out;
 }

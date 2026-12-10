@@ -296,3 +296,11 @@ describe('wind feel', () => {
     expect(windDifficulty(28, 0.9)).toBe('hard');
   });
 });
+
+describe('string above ground', () => {
+  it('never sags below the ground', async () => {
+    const { stringPath, GROUND_CLEAR } = await import('../shared/sim.ts');
+    const path = stringPath({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 2, z: -100 }, 0.08);
+    expect(Math.min(...path.map((p) => p.y))).toBeGreaterThanOrEqual(GROUND_CLEAR);
+  });
+});

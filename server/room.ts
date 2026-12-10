@@ -22,7 +22,10 @@ import {
   assignTeam,
   botThink,
   cutKite,
+  kitePosition,
   newKite,
+  CRASH_ANGLE,
+  CRASH_SECONDS,
   crosswind,
   START_LINE,
   LAUNCH_LINE,
@@ -62,6 +65,7 @@ export interface RoomPlayer extends SimPlayer {
   joinOrder: number;
   memory?: BotMemory;
   dummy?: boolean;
+  lowFor?: number;
   life: number;
   reportedAt: number;
   away: boolean;
@@ -290,6 +294,20 @@ export class Room {
       if (!p.bot && !p.away && p.reportedAt >= 0 && this.time - p.reportedAt < CLIENT_STATE_TIMEOUT) continue;
       const input = (p.bot || p.away) && p.memory ? botThink(p, all, this.time, p.memory, this.rng) : p.input;
       stepKite(p.kite, input, dt, this.wind, p.maxLine, this.cross);
+    }
+
+    for (const p of all) {
+      if (!p.kite.alive || p.dummy) {
+        p.lowFor = 0;
+        continue;
+      }
+      p.lowFor = p.kite.theta < CRASH_ANGLE && !p.kite.pulling && !p.kite.lettingOut ? (p.lowFor ?? 0) + dt : 0;
+      if (p.lowFor > CRASH_SECONDS) {
+        p.lowFor = 0;
+        cutKite(p.kite, this.time);
+        p.streak = 0;
+        this.send(null, { t: 'cut', winner: '', loser: p.id, at: kitePosition(p.anchor, p.kite), streak: 0, points: 0 });
+      }
     }
 
     const hooked = this.touch;

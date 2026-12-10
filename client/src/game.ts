@@ -788,6 +788,10 @@ export class Game {
       };
     }
     this.burst(new THREE.Vector3(msg.at.x, msg.at.y, msg.at.z), winner ? TEAM_COLORS[winner.info.team] : '#ffffff');
+    if (!msg.winner && msg.loser === this.me) {
+      this.hud.cheer(t('crashed'), t('respawn'), 'lose');
+      navigator.vibrate?.([40, 40, 80]);
+    }
     if (!winner || !loser) return;
     this.hud.feed(winner.info.name, loser.info.name, winner.info.team);
     const myTeam = this.visuals.get(this.me)?.info.team;
@@ -1171,6 +1175,7 @@ export class Game {
     v.kite.quaternion.setFromRotationMatrix(m);
     v.kite.rotateY(Math.sin(time * 3 + a.x) * 0.12);
     v.kite.position.copy(v.pos);
+    v.kite.scale.setScalar(KITE_SCALE * clamp(0.6 + (v.pos.y - a.y) / 30, 0.6, 1));
     animateRibbons(v.ribbons, time + a.x);
   }
 

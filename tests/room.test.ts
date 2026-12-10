@@ -390,3 +390,25 @@ describe('host changes place', () => {
     expect(room.settings.location).toBe('kohdoot');
   });
 });
+
+describe('kite hitting the ground', () => {
+  it('crashes a kite left low without pulling, but not one being pulled', () => {
+    const sent: ServerMsg[] = [];
+    const room = new Room('GND1', sanitizeSettings({ bots: false, teamSize: 1 }), (_to, m) => sent.push(m), () => 0.5);
+    room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
+    room.addHuman('h2', 'Su', DEFAULT_KITE, 'red');
+    room.start('h1');
+    const low = room.players.get('h1')!;
+    const pulled = room.players.get('h2')!;
+    for (let i = 0; i < 100; i++) {
+      Object.assign(low.kite, { len: 80, theta: 0.03, pulling: false, lettingOut: false });
+      Object.assign(pulled.kite, { len: 80, theta: 0.03, pulling: true });
+      room.setInput('h2', { steer: 0, pull: true, letOut: false });
+      room.tick(0.05);
+    }
+    expect(low.kite.alive).toBe(false);
+    expect(pulled.kite.alive).toBe(true);
+    const crash = sent.find((m) => m.t === 'cut');
+    expect(crash && crash.t === 'cut' && crash.winner).toBe('');
+  });
+});

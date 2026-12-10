@@ -68,6 +68,7 @@ export const TH: Partial<Record<Key, string>> = {
   firstTo: 'ใครตัดได้ {n} ครั้งก่อนชนะ',
   cheerSub: 'ตัดขาด!',
   youWereCut: 'ว่าวของคุณถูกตัด!',
+  crashed: 'ว่าวของคุณตกถึงพื้น!',
   respawn: 'อีกสักครู่จะได้ว่าวใหม่…',
   streak: 'ตัดติดกัน {n} ครั้ง! +{p}',
   win: 'ทีม{team}ชนะ!',
