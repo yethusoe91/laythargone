@@ -74,9 +74,11 @@ export const VIEW_CONTACT = 0.012;
 export const VIEW_RELEASE = 0.03;
 export const CAM_BACK = 4.6;
 export const STRING_SEGMENTS = 8;
-const SAG_PULL = 0.012;
-const SAG_IDLE = 0.045;
-const SAG_LETOUT = 0.08;
+const SAG_PULL = 0.03;
+const SAG_IDLE = 0.065;
+const SAG_LETOUT = 0.11;
+const BOW_BASE = 0.018;
+const BOW_MAX = 0.045;
 export const CAM_UP = 1.25;
 export const RESPAWN_SECONDS = 4;
 
@@ -161,8 +163,12 @@ export function stepKite(k: KiteState, input: PlayerInput, dt: number, wind: num
   const letOut = !!input.letOut && !pull;
 
   if (steer !== 0) {
-    k.heading += steer * TURN_RATE * dt;
+    const toward = wrapAngle((steer * Math.PI) / 2 - k.heading);
+    k.heading += Math.sign(toward) * Math.min(Math.abs(toward), TURN_RATE * dt);
     k.spinDir = Math.sign(steer);
+  } else if (pull) {
+    const toward = wrapAngle(-k.heading);
+    k.heading += Math.sign(toward) * Math.min(Math.abs(toward), TURN_RATE * 0.5 * dt);
   }
 
   const feel = windFeel(wind);
@@ -245,6 +251,7 @@ export function resolveContacts(
   rng: () => number = Math.random,
   pairs: [string, string][] = [],
   hooked: [string, string][] = [],
+  bow = 0,
 ): CutEvent[] {
   const wasHooked = new Set(hooked.map(([x, y]) => (x < y ? `${x}|${y}` : `${y}|${x}`)));
   const touching = new Set<string>();
@@ -258,8 +265,8 @@ export function resolveContacts(
       if (a.kite.len < SAFE_LINE || b.kite.len < SAFE_LINE) continue;
       const ka = kitePosition(a.anchor, a.kite);
       const kb = kitePosition(b.anchor, b.kite);
-      const pa = stringPath(handPoint(a.anchor), ka, stringSag(a.kite));
-      const pb = stringPath(handPoint(b.anchor), kb, stringSag(b.kite));
+      const pa = stringPath(handPoint(a.anchor), ka, stringSag(a.kite), STRING_SEGMENTS, bow);
+      const pb = stringPath(handPoint(b.anchor), kb, stringSag(b.kite), STRING_SEGMENTS, bow);
       const hit = pathDistance(pa, pb);
       const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
       const held = wasHooked.has(key);
@@ -313,17 +320,29 @@ export function handPoint(anchor: Vec3): Vec3 {
   return { x: anchor.x, y: anchor.y + 0.25, z: anchor.z - 0.35 };
 }
 
+export function stringBow(cross: number): number {
+  return clamp(BOW_BASE * Math.sign(cross || 1) + cross * 1.2, -BOW_MAX, BOW_MAX);
+}
+
 export function stringSag(k: Pick<KiteState, 'pulling' | 'lettingOut'>): number {
   if (k.pulling) return SAG_PULL;
   return k.lettingOut ? SAG_LETOUT : SAG_IDLE;
 }
 
-export function stringPath(from: Vec3, to: Vec3, sag: number, segments = STRING_SEGMENTS): Vec3[] {
+export function stringPath(from: Vec3, to: Vec3, sag: number, segments = STRING_SEGMENTS, bow = 0): Vec3[] {
   const len = length(sub(to, from));
+  const flat = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+  const rx = -(to.z - from.z) / flat;
+  const rz = (to.x - from.x) / flat;
   const out: Vec3[] = [];
   for (let i = 0; i <= segments; i++) {
     const f = i / segments;
-    out.push({ x: from.x + (to.x - from.x) * f, y: Math.max(GROUND_CLEAR, from.y + (to.y - from.y) * f - Math.sin(f * Math.PI) * len * sag), z: from.z + (to.z - from.z) * f });
+    const curve = Math.sin(f * Math.PI) * len;
+    out.push({
+      x: from.x + (to.x - from.x) * f + rx * curve * bow,
+      y: Math.max(GROUND_CLEAR, from.y + (to.y - from.y) * f - curve * sag),
+      z: from.z + (to.z - from.z) * f + rz * curve * bow,
+    });
   }
   return out;
 }
@@ -445,7 +464,7 @@ export function botThink(me: SimPlayer, players: SimPlayer[], now: number, mem: 
   const desired = Math.atan2(wantPhi - k.phi, wantTheta - k.theta);
   const diff = wrapAngle(desired - k.heading);
   const noise = (rng() - 0.5) * (1 - mem.skill);
-  const steer = clamp(diff * 2.2 + noise, -1, 1);
+  const steer = clamp(desired / (Math.PI / 2) + noise, -1, 1);
   const lowAndFalling = k.theta < 0.2;
 
   let pull = Math.abs(diff) < 0.7 || lowAndFalling;

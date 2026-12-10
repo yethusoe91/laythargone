@@ -24,6 +24,7 @@ import {
   cutKite,
   kitePosition,
   newKite,
+  stringBow,
   CRASH_ANGLE,
   CRASH_SECONDS,
   crosswind,
@@ -312,7 +313,7 @@ export class Room {
 
     const hooked = this.touch;
     this.touch = [];
-    for (const ev of resolveContacts(all, dt, this.rng, this.touch, hooked)) {
+    for (const ev of resolveContacts(all, dt, this.rng, this.touch, hooked, stringBow(this.cross))) {
       const w = this.players.get(ev.winner);
       const l = this.players.get(ev.loser);
       if (!w || !l) continue;

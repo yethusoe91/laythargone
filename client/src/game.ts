@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
 import { weatherKind } from '../../shared/weather.ts';
-import { CAM_BACK, CAM_UP, SAFE_LINE, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
+import { CAM_BACK, CAM_UP, SAFE_LINE, stringBow, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
@@ -1027,7 +1027,7 @@ export class Game {
       const hand = handPoint(v.info.anchor);
       const start = new THREE.Vector3(hand.x, hand.y, hand.z);
       if (st.alive) {
-        this.drawLine(v.line, start, v.pos, stringSag(st));
+        this.drawLine(v.line, start, v.pos, stringSag(st), stringBow(this.lastSnap?.cross ?? 0));
         v.line.visible = true;
       } else {
         const dir = new THREE.Vector3(v.pos.x - start.x, 0, v.pos.z - start.z);
@@ -1188,9 +1188,9 @@ export class Game {
     }
   }
 
-  private drawLine(line: THREE.Line, from: THREE.Vector3, to: THREE.Vector3, sag: number) {
+  private drawLine(line: THREE.Line, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0) {
     const attr = line.geometry.attributes.position as THREE.BufferAttribute;
-    const pts = stringPath(from, to, sag, LINE_POINTS - 1);
+    const pts = stringPath(from, to, sag, LINE_POINTS - 1, bow);
     pts.forEach((p, i) => attr.setXYZ(i, p.x, p.y, p.z));
     attr.needsUpdate = true;
     line.geometry.computeBoundingSphere();
