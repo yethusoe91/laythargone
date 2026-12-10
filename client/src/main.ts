@@ -92,7 +92,7 @@ function makePid(): string {
   localStorage.setItem('pid', id);
   return id;
 }
-const PID = makePid();
+const PID = navigator.webdriver ? undefined : makePid();
 let profile: Profile | null = null;
 let board: { place: string; week: string; top: LeaderLine[] } | null = null;
 let boardOpen = false;
@@ -178,7 +178,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 function go(step: Step) {
   if (step !== 'play') state.mode = null;
-  if (step === 'play') net.send({ t: 'profile', pid: PID });
+  if (step === 'play' && PID) net.send({ t: 'profile', pid: PID });
   state.step = step;
   state.error = '';
   render();
