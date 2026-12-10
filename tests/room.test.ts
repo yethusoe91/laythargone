@@ -350,7 +350,7 @@ describe('launch at match start', () => {
 describe('touch list after a cut', () => {
   it('drops pairs with a kite that was just cut', () => {
     const sent: ServerMsg[] = [];
-    const room = new Room('CUT1', sanitizeSettings({ bots: true }), (_to, m) => sent.push(m));
+    const room = new Room('CUT1', sanitizeSettings({ bots: true }), (_to, m) => sent.push(m), () => 0.5);
     room.addHuman('h1', 'Mya', DEFAULT_KITE, 'blue');
     room.start('h1');
     const [a, b] = [...room.players.values()];
@@ -360,13 +360,33 @@ describe('touch list after a cut', () => {
     b.kite.wear = 0.999;
     b.kite.lastAttacker = a.id;
     for (let i = 0; i < 40 && b.kite.alive; i++) {
-      a.kite.phi = 0.2;
-      b.kite.phi = -0.2;
+      Object.assign(a.kite, { phi: 0.2, theta: 0.75, len: 34 });
+      Object.assign(b.kite, { phi: -0.2, theta: 0.75, len: 34 });
       room.tick(0.05);
     }
     expect(b.kite.alive).toBe(false);
     expect(b.kite.hooked).toBe(false);
     const last = sent.filter((m) => m.t === 'snap').at(-1);
     expect(last && last.t === 'snap' && last.touch).toEqual([]);
+  });
+});
+
+describe('host changes place', () => {
+  it('lets only the host move the room outside a match', () => {
+    const room = new Room('PLC1', sanitizeSettings({ location: 'pyithu', bots: true }), () => {});
+    room.addHuman('h1', 'Mya', DEFAULT_KITE);
+    room.addHuman('h2', 'Su', DEFAULT_KITE);
+    room.setPlace('h2', 'putao');
+    expect(room.settings.location).toBe('pyithu');
+    room.setPlace('h1', 'putao');
+    expect(room.settings.location).toBe('putao');
+    room.start('h1');
+    room.setPlace('h1', 'taunggyi');
+    expect(room.settings.location).toBe('putao');
+    room.finish();
+    room.setPlace('h1', 'nowhere');
+    expect(room.settings.location).toBe('putao');
+    room.setPlace('h1', 'kohdoot');
+    expect(room.settings.location).toBe('kohdoot');
   });
 });

@@ -324,6 +324,41 @@ label {
   background: #3c8a3a;
   clip-path: polygon(78% 82%, 80% 40%, 70% 46%, 80% 36%, 88% 30%, 82% 38%, 92% 44%, 81% 40%, 81% 82%);
 }
+.place-kohdoot {
+  background: linear-gradient(180deg, #3a7fc9, #ffd3a1 46%, #3d8fb0 46% 60%, #6cc0c4 60% 67%, #d9c48f 67%);
+}
+.place-kohdoot::after {
+  background: #f4efe2;
+  clip-path: polygon(62% 46%, 66% 40%, 71% 38%, 72% 30%, 74% 24%, 75% 10%, 76% 24%, 78% 30%, 79% 38%, 84% 40%, 88% 46%);
+}
+.place-thanlwin {
+  background: linear-gradient(180deg, #4a78c4, #f7b98a 50%, #557a3a 50% 56%, #7f8f7c 56%);
+}
+.place-thanlwin::after {
+  background: #c43d2e;
+  clip-path: polygon(0% 58%, 100% 46%, 100% 50%, 0% 62%);
+}
+.place-cove {
+  background: linear-gradient(180deg, #2f8ad3, #d6f0f6 48%, #2a8fb8 48% 64%, #68c9d0 64% 70%, #e6d6a6 70%);
+}
+.place-cove::after {
+  background: #3f7a40;
+  clip-path: polygon(0% 70%, 0% 30%, 12% 36%, 24% 60%, 30% 70%, 70% 70%, 76% 58%, 88% 34%, 100% 26%, 100% 70%, 46% 48%, 50% 42%, 56% 48%);
+}
+.place-snow {
+  background: linear-gradient(180deg, #3f7fd6, #e8f1fb 60%, #6e9e4e 60%);
+}
+.place-snow::after {
+  background: #f4f8fc;
+  clip-path: polygon(10% 60%, 30% 22%, 42% 44%, 56% 10%, 74% 46%, 84% 30%, 98% 60%);
+}
+.place-balloons {
+  background: radial-gradient(circle at 30% 30%, #ff6a3d 0 7%, transparent 8%), radial-gradient(circle at 62% 20%, #ffd166 0 6%, transparent 7%), radial-gradient(circle at 80% 42%, #ff4f7a 0 5%, transparent 6%), linear-gradient(180deg, #2e3f86, #f6a56b 66%, #6f8f4a 66%);
+}
+.place-balloons::after {
+  background: #5d7f55;
+  clip-path: polygon(0% 66%, 20% 52%, 40% 62%, 62% 48%, 82% 60%, 100% 54%, 100% 66%);
+}
 .place-karst {
   background: linear-gradient(180deg, #4f8fd2, #e6efd8 58%, #7fb04a 58%);
 }
@@ -2362,4 +2397,8 @@ details.help-list summary {
 .hud-safe.show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+.panel.modal.place-modal {
+  width: min(920px, 100%);
 }

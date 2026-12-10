@@ -33,6 +33,8 @@ const dict = {
   copied: ['Copied!', 'ကူးပြီး!'],
   switchTeam: ['Switch team', 'အသင်းပြောင်းမည်'],
   changeKite: ['Change kite', 'စွန်ပြောင်းမည်'],
+  changePlace: ['Change place', 'နေရာပြောင်းမည်'],
+  changePlaceNote: ['Everyone in the room moves there', 'အခန်းထဲက အားလုံး ပြောင်းရွှေ့မည်'],
   kiteSave: ['Use this kite', 'ဒီစွန်ကို သုံးမယ်'],
   switchTo: ['Switch to {team}', '{team} ဘက် ပြောင်းမည်'],
   switchBlocked: ['That team is full, or your team would be left empty.', 'ဟိုအသင်း ပြည့်နေသည် (သို့) ကိုယ့်အသင်းမှာ လူမကျန်တော့ပါ။'],

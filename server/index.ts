@@ -259,6 +259,9 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
       case 'bots':
         room?.setBots(id, msg.on);
         break;
+      case 'place':
+        room?.setPlace(id, msg.location);
+        break;
       case 'start':
       case 'rematch':
         room?.start(id);

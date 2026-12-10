@@ -95,6 +95,7 @@ export type ClientMsg =
   | { t: 'switch' }
   | { t: 'kite'; kite: KiteConfig }
   | { t: 'bots'; on: boolean }
+  | { t: 'place'; location: string }
   | { t: 'start' }
   | { t: 'rematch' }
   | { t: 'leave' }

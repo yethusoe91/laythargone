@@ -12,6 +12,7 @@ import {
   type KiteConfig,
   type Team,
   DEFAULT_ROOM,
+  LOCATIONS,
 } from '../shared/config.ts';
 import { gameWind } from '../shared/weather.ts';
 import { liveWeather } from './weather.ts';
@@ -153,6 +154,14 @@ export class Room {
   get canStart(): boolean {
     if (this.settings.bots) return true;
     return (['blue', 'red'] as Team[]).every((team) => this.humans.some((h) => h.team === team));
+  }
+
+  setPlace(byId: string, location: string): void {
+    if (byId !== this.hostId || this.phase === 'playing') return;
+    const loc = LOCATIONS.find((l) => l.id === location);
+    if (!loc || loc.id === this.settings.location) return;
+    this.settings = { ...this.settings, location: loc.id };
+    this.layout();
   }
 
   setBots(byId: string, on: boolean): void {

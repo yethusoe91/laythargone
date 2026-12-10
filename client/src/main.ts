@@ -53,6 +53,7 @@ const state = {
   joinCode: (params.get('room') || '').toUpperCase(),
   team: undefined as Team | undefined,
   editingKite: false,
+  placePick: false,
   mode: null as Mode | null,
   friendsTab: 'create' as 'create' | 'join',
   kiteTab: 'shape' as KiteTab,
@@ -227,15 +228,31 @@ function placeWeather(l: LocationDef) {
   return `<small class="live-wx" title="${t('live')}"><i></i>${weatherIcon(w)} ${w.temp}° · 🌬 ${w.wind} km/h</small>`;
 }
 
-function renderPlace() {
-  const cards = LOCATIONS.map(
-    (l) => `<button class="place${l.id === state.locationId ? ' sel' : ''}" data-place="${l.id}">
+const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5);
+
+function placeCards(selected: string) {
+  return PLACE_ORDER.map(
+    (l) => `<button class="place${l.id === selected ? ' sel' : ''}" data-place="${l.id}">
       <div class="place-thumb place-${l.scenery}"></div>
       <b>${esc(l.name)}</b><span class="my">${esc(l.nameMy)}</span>
       <small>📍 ${esc(l.area)}</small>
       ${placeWeather(l)}
     </button>`,
   ).join('');
+}
+
+function placePicker(): string {
+  if (!state.placePick || !state.room) return '';
+  return modal({
+    title: `📍 ${t('changePlace')}`,
+    cls: 'place-modal',
+    body: `<div class="places">${placeCards(state.room.settings.location)}</div>`,
+    foot: `<button data-act="closeModal">${t('cancel')}</button><span class="foot-note">${t('changePlaceNote')}</span>`,
+  });
+}
+
+function renderPlace() {
+  const cards = placeCards(state.locationId);
   const loc = findLocation(state.locationId);
   return shell({
     title: brand(),
@@ -441,7 +458,7 @@ function renderLobby() {
       ${isHost ? `<div><label>${t('bots')}</label>${botsPicker(room.settings.bots)}</div>` : ''}
       <div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div>
     </div>`,
-    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}${btn('switch', '⇄', t('switchTeam'))}
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${isHost ? btn('placePick', '📍', t('changePlace')) : ''}${btn('editKite', '🪁', t('changeKite'))}${btn('switch', '⇄', t('switchTeam'))}
       ${isHost ? `<button class="primary" data-act="start"${canStart(room) ? '' : ' disabled'}>${t('start')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
   });
 }
@@ -464,7 +481,7 @@ function renderEnd() {
     wide: true,
     cls: 'end-sheet',
     body: `<div class="teams">${col('blue')}${col('red')}</div><div class="room-tools"><div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div></div>`,
-    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${isHost && !room.settings.practice ? btn('placePick', '📍', t('changePlace')) : ''}${btn('editKite', '🪁', t('changeKite'))}
     ${isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
   });
 }
@@ -527,10 +544,10 @@ function render() {
       html = renderPlay() + renderMode();
       break;
     case 'lobby':
-      html = renderLobby();
+      html = renderLobby() + placePicker();
       break;
     case 'end':
-      html = renderEnd();
+      html = renderEnd() + placePicker();
       break;
     case 'game':
       html = state.menuOpen ? renderMenu() : '';
@@ -669,7 +686,12 @@ function act(action: string) {
       voice.setOpenMic(!voice.openMic);
       render();
       break;
+    case 'placePick':
+      state.placePick = true;
+      render();
+      break;
     case 'closeModal':
+      state.placePick = false;
       state.mode = null;
       state.error = '';
       render();
@@ -716,7 +738,8 @@ function act(action: string) {
 }
 
 screens.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).dataset.close && state.mode) {
+  if ((e.target as HTMLElement).dataset.close && (state.mode || state.placePick)) {
+    state.placePick = false;
     state.mode = null;
     state.error = '';
     return render();
@@ -725,6 +748,11 @@ screens.addEventListener('click', (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.act) return act(d.act);
+  if (d.place && state.placePick) {
+    net.send({ t: 'place', location: d.place });
+    state.placePick = false;
+    return render();
+  }
   if (d.place) {
     state.locationId = d.place;
     game.setLocation(findLocation(d.place), []);
@@ -793,7 +821,8 @@ game.onInput = (input) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.mode) {
+  if (e.key === 'Escape' && (state.mode || state.placePick)) {
+    state.placePick = false;
     state.mode = null;
     state.error = '';
     render();
