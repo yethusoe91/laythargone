@@ -37,6 +37,11 @@ export class Hud {
         <div class="m-team red"><span class="m-name">${t('red')}</span><div class="pips" data-ref="redPips"></div><b data-ref="red">0</b></div>
         <div class="m-goal">${t('firstTo', { n: room.settings.targetCuts })}</div>
       </div>
+      <div class="hud-compass" data-ref="compass" title="${t('compass')}">
+        <div class="c-ring" data-ref="ring"><b class="c-n">N</b><i class="c-e">E</i><i class="c-s">S</i><i class="c-w">W</i></div>
+        <div class="c-arrow" data-ref="windArrow"><span></span></div>
+        <div class="c-speed" data-ref="windSpeed"></div>
+      </div>
       <button class="hud-menu" data-ref="menu" aria-label="${t('menu')}">☰</button>
       <div class="hud-roster" data-ref="board"></div>
       <div class="hud-feed" data-ref="feed"></div>
@@ -89,6 +94,25 @@ export class Hud {
     const loc = findLocation(this.room.settings.location);
     el.innerHTML = w ? `${weatherIcon(w)} <b>${w.temp}°</b>` : `☀ <b>${loc.tempC}°</b>`;
     el.title = w ? `${t('live')} · ${w.wind} km/h` : loc.weather;
+  }
+
+  private compassState = { heading: NaN, wind: NaN, kmh: NaN };
+
+  setCompass(heading: number, windFrom: number | null, kmh: number): void {
+    const c = this.compassState;
+    const r = Math.round;
+    if (r(heading) !== r(c.heading) && this.refs.ring) {
+      this.refs.ring.style.transform = `rotate(${-heading}deg)`;
+      this.refs.ring.style.setProperty('--h', `${heading}deg`);
+    }
+    const to = windFrom === null ? null : windFrom + 180 - heading;
+    if (to === null) this.refs.windArrow?.classList.add('off');
+    else if (r(to) !== r(c.wind) && this.refs.windArrow) {
+      this.refs.windArrow.classList.remove('off');
+      this.refs.windArrow.style.transform = `rotate(${to}deg)`;
+    }
+    if (r(kmh) !== r(c.kmh) && this.refs.windSpeed) this.refs.windSpeed.textContent = `${r(kmh)}`;
+    this.compassState = { heading, wind: to ?? NaN, kmh };
   }
 
   setRoom(room: RoomInfo): void {

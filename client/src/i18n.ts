@@ -34,6 +34,7 @@ const dict = {
   switchTeam: ['Switch team', 'အသင်းပြောင်းမည်'],
   changeKite: ['Change kite', 'စွန်ပြောင်းမည်'],
   changePlace: ['Change place', 'နေရာပြောင်းမည်'],
+  compass: ['Wind: arrow shows where it blows', 'လေ: မြှားက လေတိုက်ရာ'],
   changePlaceNote: ['Everyone in the room moves there', 'အခန်းထဲက အားလုံး ပြောင်းရွှေ့မည်'],
   kiteSave: ['Use this kite', 'ဒီစွန်ကို သုံးမယ်'],
   switchTo: ['Switch to {team}', '{team} ဘက် ပြောင်းမည်'],

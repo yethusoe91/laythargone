@@ -2402,3 +2402,110 @@ details.help-list summary {
 .panel.modal.place-modal {
   width: min(920px, 100%);
 }
+
+.hud-compass {
+  position: absolute;
+  top: var(--edge);
+  left: calc(var(--edge) + 242px);
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--card-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.c-ring {
+  position: absolute;
+  inset: 0;
+}
+.c-ring b,
+.c-ring i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  margin: -7px 0 0 -7px;
+  text-align: center;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  color: var(--muted);
+}
+.c-ring .c-n {
+  color: #ff6a5c;
+  font-size: 12px;
+  transform: translateY(-24px) rotate(var(--h, 0deg));
+}
+.c-ring .c-e {
+  transform: translateX(24px) rotate(var(--h, 0deg));
+}
+.c-ring .c-s {
+  transform: translateY(24px) rotate(var(--h, 0deg));
+}
+.c-ring .c-w {
+  transform: translateX(-24px) rotate(var(--h, 0deg));
+}
+.c-arrow {
+  position: absolute;
+  inset: 12px;
+}
+.c-arrow span {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 12px solid #8fd3ff;
+}
+.c-arrow::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  bottom: 2px;
+  width: 2px;
+  margin-left: -1px;
+  background: linear-gradient(#8fd3ff, rgba(143, 211, 255, 0));
+}
+.c-arrow.off {
+  display: none;
+}
+.c-speed {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(20, 10, 6, 0.75);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+}
+@media (max-width: 760px), (max-height: 520px) {
+  .hud-compass {
+    left: calc(var(--edge) + 186px);
+    width: 54px;
+    height: 54px;
+  }
+  .c-ring .c-n {
+    transform: translateY(-19px) rotate(var(--h, 0deg));
+  }
+  .c-ring .c-e {
+    transform: translateX(19px) rotate(var(--h, 0deg));
+  }
+  .c-ring .c-s {
+    transform: translateY(19px) rotate(var(--h, 0deg));
+  }
+  .c-ring .c-w {
+    transform: translateX(-19px) rotate(var(--h, 0deg));
+  }
+  .c-arrow {
+    inset: 10px;
+  }
+}

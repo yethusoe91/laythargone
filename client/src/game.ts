@@ -412,6 +412,14 @@ export class Game {
     this.applyAtmosphere();
   }
 
+  private viewBearing(): number {
+    const d = this.camera.getWorldDirection(this.tmpDir);
+    const yaw = (Math.atan2(d.x, -d.z) * 180) / Math.PI;
+    return (((this.loc?.facing ?? 0) + yaw) % 360 + 360) % 360;
+  }
+
+  private readonly tmpDir = new THREE.Vector3();
+
   private liveHere(): LiveWeather | null {
     return (this.loc && this.weather[this.loc.id]) || null;
   }
@@ -899,6 +907,7 @@ export class Game {
         this.hudSnap = this.lastSnap;
         this.hud.update(this.lastSnap, meV.pos.y - (this.loc?.standHeight ?? 0), st?.len ?? 0, meV.info.maxLine, this.lastSnap.wind * 18);
         this.hud.setSafe(!!st?.alive && st.len < SAFE_LINE && !this.room?.settings.practice);
+        this.hud.setCompass(this.viewBearing(), this.liveHere()?.dir ?? null, this.lastSnap.wind * 18);
       }
     } else {
       this.updateMenuCamera(time);
