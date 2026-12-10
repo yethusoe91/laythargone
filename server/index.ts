@@ -194,7 +194,7 @@ function welcome(ws: WebSocket, id: string, room: Room) {
     token = randomUUID();
     tokens.set(id, token);
   }
-  sendTo(ws, { t: 'joined', you: id, code: room.code, token });
+  sendTo(ws, { t: 'joined', you: id, code: room.code, token, solo: !!(room.settings.practice || room.settings.solo) });
 }
 
 function onConnection(ws: WebSocket, req: IncomingMessage) {
@@ -249,6 +249,7 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
       case 'join': {
         const target = rooms.get(String(msg.code ?? '').toUpperCase().trim());
         if (!target) return sendTo(ws, { t: 'error', message: 'Room not found' });
+        if (target.settings.practice || target.settings.solo) return sendTo(ws, { t: 'error', message: 'One-player match' });
         leave(id);
         if (!target.addHuman(id, msg.name, msg.kite, msg.team, track(msg.pid, msg.name, msg.kite))) return sendTo(ws, { t: 'error', message: 'Room is full' });
         playerRoom.set(id, target);

@@ -105,6 +105,13 @@ let resumeUntil = 0;
 let resumeTimer = 0;
 let voiceWasOn = false;
 
+const SERVER_ERRORS: Record<string, Key> = { 'Room is full': 'errFull', 'Room not found': 'errNotFound', 'One-player match': 'errSolo' };
+
+function serverError(message: string): string {
+  const key = SERVER_ERRORS[message];
+  return key ? t(key) : message;
+}
+
 function saveSession(s: Session | null) {
   session = s;
   if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
@@ -991,7 +998,7 @@ net.on((msg) => {
     case 'joined':
       state.me = msg.you;
       saveSession({ code: msg.code, id: msg.you, token: msg.token, at: Date.now() });
-      history.replaceState(null, '', `?room=${msg.code}`);
+      history.replaceState(null, '', msg.solo ? location.pathname : `?room=${msg.code}`);
       if (resumeUntil) {
         clearTimeout(resumeTimer);
         resumeUntil = 0;
@@ -1042,7 +1049,7 @@ net.on((msg) => {
       break;
     case 'error':
       state.step = 'play';
-      state.error = msg.message;
+      state.error = serverError(msg.message);
       render();
       state.error = '';
       break;

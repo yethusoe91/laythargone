@@ -125,7 +125,7 @@ export type ClientMsg =
   | { t: 'talk'; on: boolean; channel: VoiceChannel };
 
 export type ServerMsg =
-  | { t: 'joined'; you: string; code: string; token: string }
+  | { t: 'joined'; you: string; code: string; token: string; solo?: boolean }
   | { t: 'resume-failed' }
   | { t: 'pong' }
   | { t: 'profile'; profile: Profile | null }
