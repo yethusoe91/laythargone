@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
@@ -25,7 +28,7 @@ interface KiteVisual {
   info: PlayerInfo;
   kite: THREE.Group;
   ribbons: Ribbon[];
-  line: THREE.Line;
+  line: Line2;
   flyer: THREE.Group | null;
   tag: HTMLDivElement;
   tagBar: HTMLElement;
@@ -247,6 +250,7 @@ export class Game {
   private bgData: { base: THREE.Vector3; phase: number; scale: number }[] = [];
   private bgDummy = new THREE.Object3D();
   private visuals = new Map<string, KiteVisual>();
+  private lineResolution = new THREE.Vector2(window.innerWidth, window.innerHeight);
   private bursts: Burst[] = [];
   private sun!: THREE.Sprite;
   private loc: LocationDef | null = null;
@@ -709,17 +713,21 @@ export class Game {
     this.touchingNow = on;
     this.hud.setTouching(on);
     setScrape(on);
-    const line = this.visuals.get(this.me)?.line.material as THREE.LineBasicMaterial | undefined;
-    line?.color.set(on ? '#ff5a3c' : '#ffffff');
+    const line = this.visuals.get(this.me)?.line.material;
+    line?.color.set(on ? '#ff7a5c' : '#ffffff');
+    if (line) line.linewidth = on ? 3.2 : 2.2;
     if (on) navigator.vibrate?.(30);
   }
 
   private addVisual(p: PlayerInfo) {
     const { group, ribbons } = makeKiteMesh(sanitizeKite(p.kite));
     this.world.add(group);
-    const geo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: LINE_POINTS }, () => new THREE.Vector3()));
+    const geo = new LineGeometry();
+    geo.setPositions(new Float32Array(LINE_POINTS * 3));
     const mine = p.id === this.me;
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: mine ? '#ffffff' : '#f4efe6', transparent: true, opacity: mine ? 0.95 : 0.7 }));
+    const mat = new LineMaterial({ color: mine ? '#ffffff' : '#f4efe6', linewidth: mine ? 2.2 : 1.5, transparent: true, opacity: mine ? 0.95 : 0.75, worldUnits: false });
+    mat.resolution.copy(this.lineResolution);
+    const line = new Line2(geo, mat);
     line.frustumCulled = false;
     this.world.add(line);
     const flyer = makeFlyer(p.team);
@@ -1188,12 +1196,17 @@ export class Game {
     }
   }
 
-  private drawLine(line: THREE.Line, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0) {
-    const attr = line.geometry.attributes.position as THREE.BufferAttribute;
+  private drawLine(line: Line2, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0) {
+    const start = line.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
+    const buf = start.data;
+    const arr = buf.array as Float32Array;
     const pts = stringPath(from, to, sag, LINE_POINTS - 1, bow);
-    pts.forEach((p, i) => attr.setXYZ(i, p.x, p.y, p.z));
-    attr.needsUpdate = true;
-    line.geometry.computeBoundingSphere();
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      arr.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
+    }
+    buf.needsUpdate = true;
   }
 
   private bindInput(canvas: HTMLCanvasElement) {
@@ -1248,6 +1261,8 @@ export class Game {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.lineResolution.set(w, h);
+    for (const v of this.visuals.values()) v.line.material.resolution.set(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 75 : 62;
     this.camera.updateProjectionMatrix();

@@ -77,8 +77,8 @@ export const STRING_SEGMENTS = 8;
 const SAG_PULL = 0.03;
 const SAG_IDLE = 0.065;
 const SAG_LETOUT = 0.11;
-const BOW_BASE = 0.018;
-const BOW_MAX = 0.045;
+const BOW_BASE = 0.006;
+const BOW_MAX = 0.035;
 export const CAM_UP = 1.25;
 export const RESPAWN_SECONDS = 4;
 
