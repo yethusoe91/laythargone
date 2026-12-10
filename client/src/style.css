@@ -2551,3 +2551,41 @@ details.help-list summary {
   align-items: center;
   justify-content: center;
 }
+
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 680px) {
+  .hud-steer {
+    left: calc(var(--edge) + 8px);
+    bottom: 30%;
+    gap: 14px;
+  }
+  .hud-steer button {
+    width: 96px;
+    height: 96px;
+    border-radius: 20px;
+    font-size: 30px;
+  }
+  .hud-actions {
+    right: calc(var(--edge) + 8px);
+    bottom: 26%;
+    gap: 14px;
+  }
+  .hud-btn {
+    width: 180px;
+    border-radius: 20px;
+  }
+  .hud-btn.pull {
+    height: 124px;
+  }
+  .hud-btn.pull .my {
+    font-size: 34px;
+  }
+  .hud-btn.letout {
+    height: 84px;
+  }
+  .hud-btn.letout .my {
+    font-size: 24px;
+  }
+  .hud-btn small {
+    font-size: 12px;
+  }
+}
