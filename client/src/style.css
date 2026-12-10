@@ -2744,3 +2744,206 @@ details.help-list summary {
 .panel.modal.settings-modal .chips {
   margin-bottom: 4px;
 }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .hud-match {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    align-items: center;
+    column-gap: 8px;
+    width: auto;
+    padding: 3px 10px 4px;
+    border-top-width: 2px;
+  }
+  .hud-match .m-head,
+  .hud-match .m-goal,
+  .hud-match .m-name,
+  .hud-match .pips {
+    display: none;
+  }
+  .m-clock {
+    font-size: 18px;
+    margin: 0;
+  }
+  .m-team {
+    height: auto;
+    gap: 4px;
+  }
+  .m-team::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .m-team.blue::before {
+    background: var(--blue);
+  }
+  .m-team.red::before {
+    background: var(--red);
+  }
+  .m-team b {
+    margin: 0;
+    font-size: 16px;
+  }
+  .hud-compass {
+    top: var(--edge);
+    left: calc(var(--edge) + 150px);
+    width: 40px;
+    height: 40px;
+  }
+  .hud-compass .c-ring b,
+  .hud-compass .c-ring i {
+    display: none;
+  }
+  .hud-compass .c-ring .c-n {
+    display: block;
+    font-size: 9px;
+    transform: translateY(-14px) rotate(var(--h, 0deg));
+  }
+  .hud-compass .c-arrow {
+    inset: 8px;
+  }
+  .hud-compass .c-speed {
+    font-size: 9px;
+  }
+  .hud-gauge {
+    left: var(--edge);
+    right: auto;
+    top: 48px;
+    bottom: auto;
+    transform: none;
+    width: 140px;
+    padding: 3px 8px 4px;
+    border-radius: 10px;
+    font-size: 10px;
+  }
+  .hud-gauge .g-line {
+    font-size: 10px;
+  }
+  .hud-gauge .g-row {
+    font-size: 10px;
+    gap: 6px;
+  }
+  .in-game #voice {
+    top: 96px;
+    left: var(--edge);
+    bottom: auto;
+  }
+  .in-game .voice-card .voice-join {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .hud-feed {
+    top: var(--edge);
+    font-size: 10px;
+  }
+  .hud-banner {
+    top: 14%;
+    padding: 2px 18px 4px;
+    transform: translate(-50%, -12px) scale(0.62);
+    transform-origin: top center;
+  }
+  .hud-banner.show {
+    transform: translate(-50%, 0) scale(0.62);
+  }
+  .hud-coach,
+  .hud-touch,
+  .hud-safe {
+    top: auto;
+    left: 50%;
+    max-width: calc(100vw - 340px);
+  }
+  .hud-coach {
+    bottom: 8px;
+    font-size: 11px;
+    padding: 4px 8px 4px 10px;
+    border-radius: 14px;
+  }
+  .hud-touch {
+    bottom: 56px;
+    flex-direction: row;
+    gap: 8px;
+    padding: 3px 12px;
+    border-width: 1px;
+  }
+  .hud-touch.show {
+    animation: none;
+  }
+  .hud-touch b {
+    font-size: 13px;
+  }
+  .hud-touch span {
+    font-size: 10px;
+  }
+  .hud-safe {
+    bottom: 56px;
+    font-size: 11px;
+    padding: 3px 10px;
+  }
+  .hud-steer {
+    left: var(--edge);
+    bottom: var(--edge);
+  }
+  .hud-actions {
+    right: var(--edge);
+    bottom: var(--edge);
+  }
+  .hud-touch.show ~ .hud-safe,
+  .hud-coach:not([hidden]) ~ .hud-safe {
+    display: none;
+  }
+  #hud::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 0 rgba(255, 70, 50, 0);
+    transition: box-shadow 0.2s;
+  }
+  #hud:has(.hud-touch.show)::after {
+    box-shadow: inset 0 0 40px 6px rgba(255, 70, 50, 0.55);
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .hud-gauge {
+    width: 132px;
+    padding: 3px 8px 5px;
+  }
+  .hud-gauge .g-line {
+    grid-template-columns: auto 1fr;
+    gap: 2px 6px;
+  }
+  .hud-gauge .g-line span {
+    font-size: 0;
+  }
+  .hud-gauge .g-line span::before {
+    content: '🧵';
+    font-size: 11px;
+  }
+  .hud-gauge .g-line b {
+    font-size: 12px;
+    text-align: right;
+  }
+  .hud-gauge .g-bar {
+    height: 4px;
+  }
+  .hud-gauge .g-row {
+    display: none;
+  }
+  .in-game #voice {
+    top: 84px;
+  }
+  .hud-touch,
+  .hud-safe {
+    top: 36px;
+    bottom: auto;
+    max-width: calc(100vw - 260px);
+  }
+  .hud-coach {
+    max-width: calc(100vw - 290px);
+  }
+  .hud-compass .c-ring .c-n {
+    transform: translateY(-14px) rotate(var(--h, 0deg));
+  }
+}
