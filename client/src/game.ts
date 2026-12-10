@@ -8,7 +8,7 @@ import { Hud } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
 import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
-import { animateScenery, buildScenery, disposeTree } from './scenery.ts';
+import { animateScenery, buildRealScenery, buildScenery, disposeTree, type RealPlace } from './scenery.ts';
 
 const INTERP_DELAY = 0.12;
 const INTERP_MAX = 0.3;
@@ -221,7 +221,7 @@ export class Game {
   inputEnabled = true;
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 3000);
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
   private world = new THREE.Group();
   private scenery: THREE.Group | null = null;
   private bgKites: THREE.InstancedMesh | null = null;
@@ -339,6 +339,32 @@ export class Game {
     this.world.add(this.scenery);
     this.buildSky(loc);
     this.buildBackgroundKites();
+    if (loc.real) void this.loadReal(loc, anchors, key);
+  }
+
+  private realCache = new Map<string, Promise<RealPlace | null>>();
+
+  private async loadReal(loc: LocationDef, anchors: Vec3[], key: string) {
+    let pending = this.realCache.get(loc.id);
+    if (!pending) {
+      pending = fetch(`/places/${loc.id}.json`)
+        .then((r) => (r.ok ? (r.json() as Promise<RealPlace>) : null))
+        .catch(() => null);
+      this.realCache.set(loc.id, pending);
+    }
+    const data = await pending;
+    if (!data || key !== this.sceneryKey) return;
+    const real = buildRealScenery(loc, data, anchors, this.low);
+    if (key !== this.sceneryKey) {
+      disposeTree(real);
+      return;
+    }
+    if (this.scenery) {
+      this.world.remove(this.scenery);
+      disposeTree(this.scenery);
+    }
+    this.scenery = real;
+    this.world.add(real);
   }
 
   private buildSky(loc: LocationDef) {
@@ -359,7 +385,7 @@ export class Game {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), this.skyMat);
     sky.name = 'sky';
     this.scene.add(sky);
-    this.scene.fog = new THREE.Fog(loc.skyHorizon, 250, 1300);
+    this.scene.fog = new THREE.Fog(loc.skyHorizon, loc.real ? 400 : 250, loc.real ? 4200 : 1300);
 
     if (this.sun) {
       this.scene.remove(this.sun);

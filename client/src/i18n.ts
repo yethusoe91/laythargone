@@ -35,6 +35,7 @@ const dict = {
   changeKite: ['Change kite', 'စွန်ပြောင်းမည်'],
   changePlace: ['Change place', 'နေရာပြောင်းမည်'],
   fullscreen: ['Full screen', 'မျက်နှာပြင် အပြည့်'],
+  realMap: ['Real map', 'တကယ့်မြေပုံ'],
   compass: ['Wind: arrow shows where it blows', 'လေ: မြှားက လေတိုက်ရာ'],
   changePlaceNote: ['Everyone in the room moves there', 'အခန်းထဲက အားလုံး ပြောင်းရွှေ့မည်'],
   kiteSave: ['Use this kite', 'ဒီစွန်ကို သုံးမယ်'],

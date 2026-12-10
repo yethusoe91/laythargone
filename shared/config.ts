@@ -24,6 +24,7 @@ export interface LocationDef {
   lng: number;
   scenery: Scenery;
   facing: number;
+  real?: boolean;
   skyTop: string;
   skyHorizon: string;
   ground: string;
@@ -43,7 +44,8 @@ export const LOCATIONS: LocationDef[] = [
     lat: 16.7979,
     lng: 96.1497,
     scenery: 'park',
-    facing: 0,
+    facing: 94,
+    real: true,
     skyTop: '#3f72cf',
     skyHorizon: '#f3c9a2',
     ground: '#5d8f3c',
@@ -79,7 +81,8 @@ export const LOCATIONS: LocationDef[] = [
     lat: 21.9925,
     lng: 96.096,
     scenery: 'moat',
-    facing: 0,
+    facing: 18,
+    real: true,
     skyTop: '#5a8ad6',
     skyHorizon: '#fbe2ae',
     ground: '#8c7b52',
@@ -169,7 +172,8 @@ export const LOCATIONS: LocationDef[] = [
     lat: 21.892,
     lng: 96.059,
     scenery: 'ubein',
-    facing: 270,
+    facing: 291,
+    real: true,
     skyTop: '#5b5fa8',
     skyHorizon: '#f7a25e',
     ground: '#8f9a5a',

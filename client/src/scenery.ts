@@ -1070,3 +1070,343 @@ export function animateScenery(group: THREE.Group, time: number) {
     }
   }
 }
+
+export interface RealPlace {
+  id: string;
+  facing: number;
+  buildings: { p: number[]; h: number }[];
+  water: { p: number[]; holes: number[][]; name?: string }[];
+  rivers: { p: number[]; w: number }[];
+  green: { p: number[]; kind: 'wood' | 'grass' }[];
+  stupas: { x: number; z: number; size: number; height: number | null; name: string }[];
+  bridges: { p: number[]; kind: string; name: string }[];
+  walls: number[][];
+  terrain: { n: number; span: number; h: number[] };
+}
+
+const pairs = (flat: number[]) => {
+  const out: [number, number][] = [];
+  for (let i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]);
+  return out;
+};
+
+const FLAT_RADIUS = 90;
+
+const TERRAIN_NOISE = 12;
+
+function terrainSampler(t: RealPlace['terrain']) {
+  const { n, span } = t;
+  const h = t.h.map((v) => Math.sign(v) * Math.max(0, Math.abs(v) - TERRAIN_NOISE));
+  for (let pass = 0; pass < 2; pass++) {
+    const src = h.slice();
+    for (let j = 1; j < n - 1; j++)
+      for (let i = 1; i < n - 1; i++) {
+        let s = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) s += src[(j + dj) * n + i + di];
+        h[j * n + i] = s / 9;
+      }
+  }
+  const raw = (x: number, z: number) => {
+    const fx = clampN(((x + span / 2) / span) * (n - 1), 0, n - 1.001);
+    const fz = clampN(((z + span / 2) / span) * (n - 1), 0, n - 1.001);
+    const i = Math.floor(fx);
+    const j = Math.floor(fz);
+    const u = fx - i;
+    const v = fz - j;
+    const at = (a: number, b: number) => h[b * n + a];
+    return at(i, j) * (1 - u) * (1 - v) + at(i + 1, j) * u * (1 - v) + at(i, j + 1) * (1 - u) * v + at(i + 1, j + 1) * u * v;
+  };
+  const centre = raw(0, 0);
+  return (x: number, z: number) => {
+    const d = Math.hypot(x, z);
+    const blend = clampN((d - FLAT_RADIUS) / 400, 0, 1);
+    return (raw(x, z) - centre) * blend;
+  };
+}
+
+function clampN(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function shapeOf(pts: [number, number][]) {
+  return new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+}
+
+function flatPoly(group: THREE.Group, pts: [number, number][], holes: [number, number][][], y: number, mat: THREE.Material) {
+  const shape = shapeOf(pts);
+  for (const h of holes) shape.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const geo = new THREE.ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = y;
+  group.add(m);
+  return m;
+}
+
+const REAL_COLORS = ['#e8dcc4', '#d9c9a8', '#efe3cc', '#cfd6dc', '#e6c9a8', '#d8b99a', '#f1e7d2', '#c9cfc0', '#e3d3bd'];
+
+const ROOF_COLORS = ['#8d8178', '#a0522d', '#7a7f86', '#b4513a', '#6e6a63'];
+const wallMats = new Map<string, THREE.Material>();
+function wallMaterial(color: string): THREE.Material {
+  let m = wallMats.get(color);
+  if (!m) {
+    const tex = getWindowTexture().clone();
+    tex.repeat.set(1 / 4, 1 / 3.2);
+    tex.needsUpdate = true;
+    m = new THREE.MeshLambertMaterial({ color, map: tex });
+    m.userData.shared = true;
+    wallMats.set(color, m);
+  }
+  return m;
+}
+
+function splitGroups(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {
+  const flat = geo.index ? geo.toNonIndexed() : geo;
+  const pos = flat.attributes.position;
+  const nor = flat.attributes.normal;
+  const uv = flat.attributes.uv;
+  return flat.groups.map((gr) => {
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute((pos.array as Float32Array).slice(gr.start * 3, (gr.start + gr.count) * 3), 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute((nor.array as Float32Array).slice(gr.start * 3, (gr.start + gr.count) * 3), 3));
+    out.setAttribute('uv', new THREE.Float32BufferAttribute((uv.array as Float32Array).slice(gr.start * 2, (gr.start + gr.count) * 2), 2));
+    return out;
+  });
+}
+
+function realBuilding(group: THREE.Group, pts: [number, number][], h: number, y: number, rng: Rng) {
+  const geo = new THREE.ExtrudeGeometry(shapeOf(pts), { depth: h, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const [caps, sides] = splitGroups(geo);
+  geo.dispose();
+  const roof = new THREE.Mesh(caps, lambert(ROOF_COLORS[Math.floor(rng() * ROOF_COLORS.length)], { flat: true }));
+  const walls = new THREE.Mesh(sides, h > 4 ? wallMaterial(REAL_COLORS[Math.floor(rng() * REAL_COLORS.length)]) : lambert(REAL_COLORS[Math.floor(rng() * REAL_COLORS.length)]));
+  roof.position.y = walls.position.y = y - 0.3;
+  group.add(roof, walls);
+}
+
+function realWall(group: THREE.Group, pts: [number, number][], ground: (x: number, z: number) => number) {
+  const brick = lambert('#b4513a', { flat: true });
+  const ring = [...pts, pts[0]];
+  let corner = 0;
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const [x1, z1] = ring[i];
+    const [x2, z2] = ring[i + 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 1) continue;
+    const mid = [(x1 + x2) / 2, (z1 + z2) / 2];
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 8, 3), brick);
+    wall.position.set(mid[0], ground(mid[0], mid[1]) + 4, mid[1]);
+    wall.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    group.add(wall);
+    for (let d = 0; d < len; d += 160) {
+      const f = d / len;
+      const x = x1 + (x2 - x1) * f;
+      const z = z1 + (z2 - z1) * f;
+      pyatthat(group, x, z, corner++ % 4 === 0 ? 1.4 : 0.9, ground(x, z) + 6, '#5c2a1c');
+    }
+  }
+}
+
+function realTeakBridge(group: THREE.Group, pts: [number, number][], y: number) {
+  const deckMat = lambert('#6e4a2c');
+  const postMat = lambert('#4f3420');
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[i + 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.5) continue;
+    const ang = -Math.atan2(z2 - z1, x2 - x1);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(len + 0.4, 0.35, 2.4), deckMat);
+    deck.position.set((x1 + x2) / 2, y + 4.2, (z1 + z2) / 2);
+    deck.rotation.y = ang;
+    group.add(deck);
+    const nx = -(z2 - z1) / len;
+    const nz = (x2 - x1) / len;
+    for (let d = 0; d < len; d += 3.4) {
+      const x = x1 + ((x2 - x1) * d) / len;
+      const z = z1 + ((z2 - z1) * d) / len;
+      for (const side of [-1.1, 1.1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 5.6, 5), postMat);
+        post.position.set(x + nx * side, y + 2.4, z + nz * side);
+        group.add(post);
+      }
+    }
+  }
+}
+
+function realDeck(group: THREE.Group, pts: [number, number][], y: number) {
+  const mat = lambert('#9aa1a6');
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[i + 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.5) continue;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(len + 0.5, 1, 8), mat);
+    deck.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+    deck.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    group.add(deck);
+  }
+}
+
+function inPoly(x: number, z: number, pts: [number, number][]) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i];
+    const [xj, zj] = pts[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+
+export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x: number; y: number; z: number }[], low = false): THREE.Group {
+  const reach = low ? 600 : 1200;
+  const treeShare = low ? 0.4 : 1;
+  const g = new THREE.Group();
+  const rng = mulberry(loc.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+  const ground = terrainSampler(data.terrain);
+  const { n, span } = data.terrain;
+
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), lambert(loc.ground));
+  far.rotation.x = -Math.PI / 2;
+  far.position.y = -2;
+  g.add(far);
+
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = -span / 2 + (span * i) / (n - 1);
+      const z = -span / 2 + (span * j) / (n - 1);
+      pos.push(x, ground(x, z), z);
+    }
+  for (let j = 0; j + 1 < n; j++)
+    for (let i = 0; i + 1 < n; i++) {
+      const a = j * n + i;
+      idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+    }
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  tg.setIndex(idx);
+  tg.computeVertexNormals();
+  g.add(new THREE.Mesh(tg, lambert(loc.ground, { flat: true })));
+
+  for (const a of anchors) flyerSpot(g, a.x, a.z, 0, loc.scenery, rng);
+
+  const grass = lambert('#5f9a45');
+  const wood = lambert('#3f7a3a');
+  let parkTrees = 0;
+  for (const area of data.green) {
+    const pts = pairs(area.p);
+    const [cx, cz] = pts.reduce(([sx, sz], [x, z]) => [sx + x / pts.length, sz + z / pts.length], [0, 0]);
+    flatPoly(g, pts, [], ground(cx, cz) + 0.08, area.kind === 'wood' ? wood : grass);
+    if (area.kind === 'wood' || pts.length > 6) {
+      let placed = 0;
+      for (let k = 0; k < 200 && placed < 10 * treeShare && parkTrees < 240 * treeShare; k++) {
+        const xs = pts.map((p) => p[0]);
+        const zs = pts.map((p) => p[1]);
+        const x = Math.min(...xs) + rng() * (Math.max(...xs) - Math.min(...xs));
+        const z = Math.min(...zs) + rng() * (Math.max(...zs) - Math.min(...zs));
+        if (Math.hypot(x, z) < 50 || !inPoly(x, z, pts)) continue;
+        tree(g, x, z, 1.4 + rng() * 1.6, rng, ground(x, z));
+        placed++;
+        parkTrees++;
+      }
+    }
+  }
+
+  const waterMat = new THREE.MeshPhongMaterial({ color: '#4a87a6', shininess: 80, specular: '#ffffff', transparent: true, opacity: 0.94 });
+  for (const w of data.water) {
+    const pts = pairs(w.p);
+    const samples = pts.filter((_, i) => i % 3 === 0).map(([x, z]) => ground(x, z));
+    const level = samples.reduce((s, v) => s + v, 0) / samples.length;
+    flatPoly(g, pts, w.holes.map(pairs), level + 0.25, waterMat).renderOrder = 1;
+  }
+  for (const r of data.rivers) {
+    if (r.w < 8) continue;
+    const pts = pairs(r.p);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 1) continue;
+      const seg = new THREE.Mesh(new THREE.PlaneGeometry(len + r.w * 0.5, r.w), waterMat);
+      seg.rotation.set(-Math.PI / 2, 0, Math.atan2(-(z2 - z1), x2 - x1));
+      seg.position.set((x1 + x2) / 2, Math.min(ground(x1, z1), ground(x2, z2)) + 0.12, (z1 + z2) / 2);
+      g.add(seg);
+    }
+  }
+
+  const placedBuildings = data.buildings
+    .map((b) => {
+      const pts = pairs(b.p);
+      const [cx, cz] = pts.reduce(([sx, sz], [x, z]) => [sx + x / pts.length, sz + z / pts.length], [0, 0]);
+      return { pts, h: b.h, cx, cz, d: Math.hypot(cx, cz) };
+    })
+    .filter((b) => b.d <= reach)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, low ? 1000 : 2500);
+  for (const b of placedBuildings) {
+    realBuilding(g, b.pts, b.h, ground(b.cx, b.cz), rng);
+  }
+
+  const big = data.stupas.filter((s) => /shwedagon/i.test(s.name) || s.size >= 4).sort((a, b) => b.size - a.size).slice(0, low ? 12 : 30);
+  for (const s of big) {
+    const main = /shwedagon/i.test(s.name);
+    const scale = main ? 7.6 : clampN(s.size / 7, 0.4, 3.2);
+    stupa(g, s.x, s.z, scale, ground(s.x, s.z));
+  }
+
+  for (const b of data.bridges) {
+    const pts = pairs(b.p);
+    const y = Math.min(...pts.map(([x, z]) => ground(x, z)));
+    if (/u bein/i.test(b.name)) realTeakBridge(g, pts, y);
+    else if (b.kind !== 'footway' && pts.length >= 2 && Math.hypot(pts[0][0] - pts.at(-1)![0], pts[0][1] - pts.at(-1)![1]) > 40) realDeck(g, pts, y + 3);
+  }
+
+  for (const w of data.water) {
+    if (!w.holes.length || !/moat/i.test(w.name ?? '')) continue;
+    for (const hole of w.holes) realWall(g, pairs(hole), ground);
+    const outer = pairs(w.p);
+    for (let i = 0; i < outer.length; i++) {
+      const [x1, z1] = outer[i];
+      const [x2, z2] = outer[(i + 1) % outer.length];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const nx = (z2 - z1) / len;
+      const nz = -(x2 - x1) / len;
+      for (let d = 0; d < len; d += 22) {
+        const x = x1 + ((x2 - x1) * d) / len + nx * 12;
+        const z = z1 + ((z2 - z1) * d) / len + nz * 12;
+        if (Math.hypot(x, z) < 40 || inPoly(x, z, outer)) continue;
+        tree(g, x, z, 1.6 + rng() * 0.8, rng, ground(x, z));
+      }
+    }
+  }
+  for (const wall of data.walls) realWall(g, pairs(wall), ground);
+
+  const waters = data.water.map((w) => {
+    const pts = pairs(w.p);
+    const xs = pts.map((p) => p[0]);
+    const zs = pts.map((p) => p[1]);
+    return { pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  const wet = (x: number, z: number) => waters.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && inPoly(x, z, w.pts));
+  const palms = loc.scenery === 'ubein';
+  for (let i = 0; i < 260 * treeShare; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = 70 + Math.sqrt(rng()) * 1400;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (z < 0 && z > -160 && Math.abs(x) < 120) continue;
+    if (wet(x, z)) continue;
+    if (palms && rng() < 0.7) palm(g, x, z, 1.3 + rng() * 0.6, rng);
+    else tree(g, x, z, 1.3 + rng() * 1.2, rng, ground(x, z));
+  }
+
+  for (let i = 0; i < 24; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = span * 0.55 + rng() * 1500;
+    mountain(g, Math.cos(a) * r, Math.sin(a) * r, 300 + rng() * 300, 40 + rng() * 60, '#6f8f5a');
+  }
+  return bakeStatic(g);
+}

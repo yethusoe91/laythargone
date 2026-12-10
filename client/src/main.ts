@@ -253,6 +253,8 @@ function placeWeather(l: LocationDef) {
   return `<small class="live-wx" title="${t('live')}"><i></i>${weatherIcon(w)} ${w.temp}° · 🌬 ${w.wind} km/h</small>`;
 }
 
+const OSM_CREDIT = 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+
 const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5);
 
 function placeCards(selected: string) {
@@ -262,6 +264,7 @@ function placeCards(selected: string) {
       <b>${esc(l.name)}</b><span class="my">${esc(l.nameMy)}</span>
       <small>📍 ${esc(l.area)}</small>
       ${placeWeather(l)}
+      ${l.real ? `<span class="real-badge">🗺 ${t('realMap')}</span>` : ''}
     </button>`,
   ).join('');
 }
@@ -283,7 +286,7 @@ function renderPlace() {
     title: brand(),
     wide: true,
     cls: 'place-sheet',
-    body: `${installBar()}<h3 class="section-title">${t('pickPlace')}</h3><div class="places">${cards}</div>`,
+    body: `${installBar()}<h3 class="section-title">${t('pickPlace')}</h3><div class="places">${cards}</div><p class="osm-credit">${OSM_CREDIT}</p>`,
     foot: `<span class="foot-note">📍 <b>${esc(loc.name)}</b></span><button class="primary" data-act="toName">${t('next')} →</button>`,
   });
 }
@@ -543,6 +546,7 @@ function renderMenu() {
       ${voiceMenu()}
       <label>${t('graphics')}</label><div class="chips">${(['auto', 'high', 'low'] as const).map((g) => `<button class="chip${game.gfx === g ? ' sel' : ''}" data-gfx="${g}">${t(g === 'auto' ? 'gfxAuto' : g === 'high' ? 'gfxHigh' : 'gfxLow')}</button>`).join('')}</div>
       <div class="chips stats-chip"><button class="chip${statsOn ? ' sel' : ''}" data-act="stats">📊 ${t('stats')}</button></div>
+      ${findLocation(state.room?.settings.location ?? '').real ? `<p class="osm-credit">${OSM_CREDIT}</p>` : ''}
       <details class="help-list"><summary>${t('controls')}</summary><div>${t('help1')}</div><div>${t('help2')}</div><div>${t('help3')}</div><div>${t('help4')}</div></details>
     </div>
     <footer class="panel-foot"><button data-act="leave">← ${t('leave')}</button><button class="primary" data-act="resume">${t('resume')} 🪁</button></footer>
