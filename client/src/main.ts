@@ -33,6 +33,7 @@ import { MAX_GAME_WIND, MIN_GAME_WIND } from '../../shared/weather.ts';
 
 import { drawKitePreview } from './kiteArt.ts';
 import { Net } from './net.ts';
+import { drawShareCard } from './shareCard.ts';
 import { Voice } from './voice.ts';
 
 type Step = 'place' | 'name' | 'kite' | 'play' | 'lobby' | 'game' | 'end';
@@ -607,6 +608,79 @@ function renderLobby() {
   });
 }
 
+interface ShareCard {
+  url: string;
+  file: File;
+  link: string;
+  text: string;
+}
+let shareCard: ShareCard | null = null;
+let shareBusy = false;
+
+function closeShare() {
+  if (shareCard) URL.revokeObjectURL(shareCard.url);
+  shareCard = null;
+}
+
+function shareTarget(room: RoomInfo): string {
+  const friends = !room.settings.practice && !room.settings.quick && !room.settings.solo;
+  return friends ? shareLink(room.code) : `${location.origin}/`;
+}
+
+async function openShare() {
+  const room = state.room;
+  if (!room || shareBusy) return;
+  shareBusy = true;
+  const me = room.players.find((p) => p.id === state.me);
+  const cuts = state.board.find((b) => b.id === state.me)?.cuts ?? 0;
+  const score = { blue: 0, red: 0 };
+  for (const p of room.players) score[p.team] += state.board.find((b) => b.id === p.id)?.cuts ?? 0;
+  const loc = findLocation(room.settings.location);
+  const place = loc.name;
+  const link = shareTarget(room);
+  try {
+    const blob = await drawShareCard({
+      background: game.capture(),
+      title: room.winner === 'draw' ? t('draw') : t('win', { team: t(room.winner as Team) }),
+      score,
+      lines: [...(cuts ? [`✂ ${t('cardCuts', { n: cuts })}`] : []), `📍 ${place}`],
+      kite: me?.kite ?? state.kite,
+      cta: t('cardCta'),
+      link,
+    });
+    closeShare();
+    shareCard = {
+      url: URL.createObjectURL(blob),
+      file: new File([blob], 'laythargone.png', { type: 'image/png' }),
+      link,
+      text: t('shareText', { n: cuts, place }),
+    };
+  } finally {
+    shareBusy = false;
+  }
+  render();
+}
+
+function shareModal(): string {
+  if (!shareCard) return '';
+  const enc = encodeURIComponent;
+  const native = !!navigator.canShare?.({ files: [shareCard.file] });
+  const line = `https://social-plugins.line.me/lineit/share?url=${enc(shareCard.link)}&text=${enc(shareCard.text)}`;
+  const fb = `https://www.facebook.com/sharer/sharer.php?u=${enc(shareCard.link)}`;
+  return modal({
+    title: `📤 ${t('shareTitle')}`,
+    cls: 'share-modal',
+    body: `<img class="share-img" src="${shareCard.url}" alt="${esc(shareCard.text)}" />
+      <div class="share-row">
+        ${native ? `<button class="primary" data-act="shareNative">📤 ${t('shareBtn')}</button>` : ''}
+        <a class="share-btn line" href="${line}" target="_blank" rel="noopener">LINE</a>
+        <a class="share-btn fb" href="${fb}" target="_blank" rel="noopener">Facebook</a>
+        <a class="share-btn" href="${shareCard.url}" download="laythargone.png">⬇ ${t('saveImage')}</a>
+        <button class="share-btn" data-act="shareCopy">📋 ${t('copy')}</button>
+      </div>`,
+  });
+}
+
 function renderEnd() {
   const room = state.room!;
   const isHost = room.hostId === state.me;
@@ -625,7 +699,7 @@ function renderEnd() {
     wide: true,
     cls: 'end-sheet',
     body: `<p class="note room-meta">📍 <b>${esc(findLocation(room.settings.location).name)}</b>${isHost && !room.settings.practice && !room.settings.quick ? ` <button class="link-btn" data-act="placePick">${t('change')}</button>` : ''}</p><div class="teams">${col('blue')}${col('red')}</div><div class="room-tools"><div><label>${t('voiceTitle')}</label><div class="voice-slot"></div></div></div>`,
-    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('editKite', '🪁', t('changeKite'))}
+    foot: `${btn('leave', '←', t('leave'))}<div class="row-gap">${btn('shareCard', '📤', t('shareBtn'))}${btn('editKite', '🪁', t('changeKite'))}
     ${room.settings.quick ? `<span class="wait">⚡ ${t('quickNext')}</span>` : isHost ? `<button class="primary" data-act="rematch"${canStart(room) ? '' : ' disabled'}>${t('rematch')} 🪁</button>` : `<span class="wait">${t('waitHost')}</span>`}</div>`,
   });
 }
@@ -691,7 +765,7 @@ function render() {
       html = renderLobby() + placePicker();
       break;
     case 'end':
-      html = renderEnd() + placePicker();
+      html = renderEnd() + placePicker() + shareModal();
       break;
     case 'game':
       html = state.menuOpen ? renderMenu() : '';
@@ -852,7 +926,23 @@ function act(action: string) {
       net.send({ t: 'leaderboard', place: state.locationId });
       render();
       break;
+    case 'shareCard':
+      void openShare();
+      break;
+    case 'shareNative':
+      if (shareCard) navigator.share({ files: [shareCard.file], text: `${shareCard.text} ${shareCard.link}` }).catch(() => undefined);
+      break;
+    case 'shareCopy':
+      if (shareCard) {
+        const done = () => {
+          const b = screens.querySelector('[data-act="shareCopy"]');
+          if (b) b.textContent = `✓ ${t('copied')}`;
+        };
+        navigator.clipboard?.writeText(`${shareCard.text} ${shareCard.link}`).then(done, () => undefined);
+      }
+      break;
     case 'closeModal':
+      closeShare();
       boardOpen = false;
       settingsOpen = false;
       state.placePick = false;
@@ -902,6 +992,11 @@ function act(action: string) {
 }
 
 screens.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).dataset.close && shareCard) {
+    closeShare();
+    render();
+    return;
+  }
   if ((e.target as HTMLElement).dataset.close && (state.mode || state.placePick || settingsOpen || boardOpen)) {
     boardOpen = false;
     settingsOpen = false;

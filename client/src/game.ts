@@ -980,6 +980,15 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
   }
 
+  capture(): string | null {
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.renderer.domElement.toDataURL('image/jpeg', 0.85);
+    } catch {
+      return null;
+    }
+  }
+
   private updateMenuCamera(time: number) {
     const sh = this.loc?.standHeight ?? 0;
     const a = this.visuals.get(this.me)?.info.anchor;

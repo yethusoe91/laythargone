@@ -3096,3 +3096,43 @@ ol.board .rank {
     display: none;
   }
 }
+
+.share-modal {
+  max-width: 640px;
+}
+.share-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  border-radius: 12px;
+  border: 1px solid var(--card-border);
+}
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  background: rgba(255, 243, 223, 0.08);
+  border: 1px solid var(--card-border);
+}
+.share-btn.line {
+  background: #06c755;
+  border-color: #06c755;
+  color: #fff;
+}
+.share-btn.fb {
+  background: #1877f2;
+  border-color: #1877f2;
+  color: #fff;
+}
