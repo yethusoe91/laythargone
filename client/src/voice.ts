@@ -35,11 +35,14 @@ export class Voice {
   status: VoiceStatus;
   talking = false;
   openMic = localStorage.getItem('openMic') === '1';
+  muted = localStorage.getItem('voiceMuted') === '1';
+  micBlocked = false;
   channel: VoiceChannel = 'team';
   private inMatch = false;
   readonly speaking = new Set<string>();
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
   private peers = new Map<string, Peer>();
   private iceServers: RTCIceServer[] = FALLBACK_ICE;
   private iceReady: (() => void) | null = null;
@@ -52,21 +55,67 @@ export class Voice {
     return window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && 'RTCPeerConnection' in window;
   }
 
+  get hasMic(): boolean {
+    return !!this.stream;
+  }
+
   async enable(): Promise<void> {
-    if (this.status === 'on' || this.status === 'starting' || this.status === 'unsupported') return;
-    this.status = 'starting';
-    this.hooks.onChange();
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-    } catch {
-      this.status = 'blocked';
+    if (this.status === 'starting' || this.status === 'unsupported' || this.stream) return;
+    const listening = this.status === 'on';
+    if (!listening) {
+      this.status = 'starting';
+      this.hooks.onChange();
+    }
+    const stream = await navigator.mediaDevices
+      .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .catch(() => null);
+    if (!stream) {
+      this.micBlocked = true;
+      if (!listening) this.status = 'blocked';
       this.hooks.onChange();
       return;
     }
+    this.micBlocked = false;
+    if (this.status !== 'on' && this.status !== 'starting') {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
+    if (listening) {
+      this.applySenders();
+      if (this.openMic) this.setTalking(true);
+      this.hooks.onChange();
+      return;
+    }
+    await this.connect();
+  }
+
+  async listen(): Promise<void> {
+    if (this.status !== 'off' && this.status !== 'blocked') return;
+    this.status = 'starting';
+    this.hooks.onChange();
+    await this.connect();
+  }
+
+  setMuted(on: boolean): void {
+    this.muted = on;
+    localStorage.setItem('voiceMuted', on ? '1' : '0');
+    if (this.ctx && this.out) this.out.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.05);
+    if (!on) void this.ctx?.resume().catch(() => undefined);
+    this.hooks.onChange();
+  }
+
+  private async connect(): Promise<void> {
     this.ctx = new AudioContext();
+    this.out = this.ctx.createGain();
+    this.out.gain.value = this.muted ? 0 : 1;
+    this.out.connect(this.ctx.destination);
     await this.ctx.resume().catch(() => undefined);
+    if (this.ctx.state !== 'running') {
+      const wake = () => void this.ctx?.resume().catch(() => undefined);
+      addEventListener('pointerdown', wake, { once: true, capture: true });
+      addEventListener('keydown', wake, { once: true, capture: true });
+    }
     await new Promise<void>((done) => {
       const timer = setTimeout(done, ICE_WAIT_MS);
       this.iceReady = () => {
@@ -76,11 +125,11 @@ export class Voice {
       this.net.send({ t: 'ice' });
     });
     this.iceReady = null;
-    if (!this.stream) return;
+    if (this.status !== 'starting') return;
     this.status = 'on';
     this.net.send({ t: 'voice', on: true });
     this.hooks.onChange();
-    if (this.openMic) this.setTalking(true);
+    if (this.openMic && this.stream) this.setTalking(true);
   }
 
   disable(): void {
@@ -90,6 +139,7 @@ export class Voice {
     this.stream = null;
     this.ctx?.close().catch(() => undefined);
     this.ctx = null;
+    this.out = null;
     this.talking = false;
     this.speaking.clear();
     if (this.status !== 'unsupported') this.status = 'off';
@@ -97,6 +147,13 @@ export class Voice {
   }
 
   setOpenMic(on: boolean): void {
+    if (on && !this.stream) {
+      this.openMic = true;
+      localStorage.setItem('openMic', '1');
+      void this.enable();
+      this.hooks.onChange();
+      return;
+    }
     this.openMic = on;
     localStorage.setItem('openMic', on ? '1' : '0');
     if (on) this.setTalking(true);
@@ -106,6 +163,10 @@ export class Voice {
 
   setTalking(on: boolean): void {
     if (!on && this.openMic) return;
+    if (on && this.status === 'on' && !this.stream) {
+      void this.enable();
+      return;
+    }
     if (this.status !== 'on' || on === this.talking) return;
     this.talking = on;
     this.applySenders();
@@ -214,7 +275,7 @@ export class Voice {
       if (this.ctx && !peer.gain) {
         const source = this.ctx.createMediaStreamSource(stream);
         peer.gain = this.ctx.createGain();
-        source.connect(peer.gain).connect(this.ctx.destination);
+        source.connect(peer.gain).connect(this.out ?? this.ctx.destination);
       }
     };
     pc.onconnectionstatechange = () => {
@@ -226,9 +287,11 @@ export class Voice {
   }
 
   private attachTrack(id: string, peer: Peer): void {
-    const track = this.stream?.getAudioTracks()[0];
-    if (!track || !this.stream) return;
-    peer.sender = peer.pc.addTrack(track, this.stream);
+    const track = this.stream?.getAudioTracks()[0] ?? null;
+    let transceiver = peer.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
+    if (transceiver) transceiver.direction = 'sendrecv';
+    else transceiver = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
+    peer.sender = transceiver.sender;
     void peer.sender.replaceTrack(this.talking && this.allowed(id) ? track : null).catch(() => undefined);
   }
 

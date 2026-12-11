@@ -115,6 +115,7 @@ let session: Session | null = null;
 let resumeUntil = 0;
 let resumeTimer = 0;
 let voiceWasOn = false;
+let voiceHadMic = false;
 
 const SERVER_ERRORS: Record<string, Key> = { 'Room is full': 'errFull', 'Room not found': 'errNotFound', 'One-player match': 'errSolo' };
 
@@ -1041,7 +1042,7 @@ net.on((msg) => {
         clearTimeout(resumeTimer);
         resumeUntil = 0;
         showReconnecting(false);
-        if (voiceWasOn) void voice.enable();
+        if (voiceWasOn) void (voiceHadMic ? voice.enable() : voice.listen());
         voiceWasOn = false;
       }
       break;
@@ -1053,6 +1054,8 @@ net.on((msg) => {
       const prevPhase = state.room?.phase;
       state.room = msg.room;
       voice.refreshTeams();
+      autoVoice();
+      renderVoice();
       if (!state.me) break;
       game.enterRoom(msg.room, state.me);
       const phase = msg.room.phase;
@@ -1095,7 +1098,10 @@ net.on((msg) => {
 });
 
 net.onClose = () => {
-  if (voice.status === 'on') voiceWasOn = true;
+  if (voice.status === 'on') {
+    voiceWasOn = true;
+    voiceHadMic = voice.hasMic;
+  }
   voice.disable();
   if (state.room && session) {
     startResume();
@@ -1141,9 +1147,17 @@ document.addEventListener('visibilitychange', () => {
 }
 
 let voiceKey = '';
+let voiceDismissed = '';
+const othersHuman = () => !!state.room?.players.some((p) => !p.bot && p.id !== state.me);
+
+function autoVoice() {
+  if (!state.room || !othersHuman() || voice.status !== 'off' || voiceDismissed === state.room.code) return;
+  void voice.listen();
+}
+
 function renderVoice(force = false) {
-  const visible = !!state.room && ['lobby', 'game', 'end'].includes(state.step) && !state.menuOpen;
-  const key = `${visible}|${voice.status}|${getLang()}|${secureLink() ?? ''}`;
+  const visible = !!state.room && ['lobby', 'game', 'end'].includes(state.step) && !state.menuOpen && othersHuman();
+  const key = `${visible}|${voice.status}|${voice.hasMic}|${voice.micBlocked}|${getLang()}|${secureLink() ?? ''}`;
   if (force || key !== voiceKey) {
     voiceKey = key;
     voiceEl.hidden = !visible;
@@ -1165,7 +1179,13 @@ function renderVoice(force = false) {
   }
   voiceEl.querySelector('[data-v="ptt"]')?.classList.toggle('active', voice.talking);
   voiceEl.querySelector('[data-v="open"]')?.classList.toggle('sel', voice.openMic);
-  voiceEl.querySelector('.voice-hint b')?.replaceChildren(voice.openMic ? t('voiceOpenOn') : voice.talking ? t('voiceLive') : matchMedia('(pointer: coarse)').matches ? t('voiceHoldTouch') : t('voiceHold'));
+  voiceEl.querySelector('.voice-hint b')?.replaceChildren(voice.micBlocked ? t('voiceBlocked') : !voice.hasMic ? t('voiceTapMic') : voice.openMic ? t('voiceOpenOn') : voice.talking ? t('voiceLive') : matchMedia('(pointer: coarse)').matches ? t('voiceHoldTouch') : t('voiceHold'));
+  const spk = voiceEl.querySelector<HTMLElement>('[data-v="mute"]');
+  if (spk) {
+    spk.textContent = voice.muted ? '🔇' : '🔊';
+    spk.classList.toggle('muted', voice.muted);
+    spk.classList.toggle('ping', voice.muted && voice.speaking.size > 0);
+  }
   voiceEl.querySelector('[data-v="team"]')?.classList.toggle('sel', voice.channel === 'team');
   voiceEl.querySelector('[data-v="team"] span')?.replaceChildren(t(voice.teamless ? 'voiceAll' : 'voiceTeam'));
   voiceEl.querySelector('[data-v="near"]')?.classList.toggle('sel', voice.channel === 'near');
@@ -1186,7 +1206,8 @@ function voiceMarkup(): string {
       return `<div class="voice-card"><div class="voice-note">🎙 ${t('voiceStarting')}</div></div>`;
     case 'on':
       return `<div class="voice-card on">
-        <button class="ptt" data-v="ptt" aria-label="${t('voiceHold')}">🎙</button>
+        <button class="ptt${voice.hasMic ? '' : ' no-mic'}" data-v="ptt" aria-label="${t('voiceHold')}">🎙</button>
+        <button class="spk" data-v="mute" aria-label="${t('voiceMute')}" title="${t('voiceMute')}">🔊</button>
         <div class="voice-side">
           <div class="seg"><button data-v="team">📻 <span>${t('voiceTeam')}</span></button><button data-v="near">📍 <span>${t('voiceNear')}</span></button></div>
           <button class="open-mic" data-v="open" title="${t('voiceOpen')}">📢 <span>${t('voiceOpen')}</span></button>
@@ -1201,8 +1222,13 @@ function voiceMarkup(): string {
 
 voiceEl.addEventListener('click', (e) => {
   const v = (e.target as HTMLElement).closest<HTMLElement>('[data-v]')?.dataset.v;
-  if (v === 'join') void voice.enable();
-  else if (v === 'off') voice.disable();
+  if (v === 'join') {
+    voiceDismissed = '';
+    void voice.listen();
+  } else if (v === 'off') {
+    voiceDismissed = state.room?.code ?? '';
+    voice.disable();
+  } else if (v === 'mute') voice.setMuted(!voice.muted);
   else if (v === 'open') voice.setOpenMic(!voice.openMic);
   else if (v === 'team' || v === 'near') voice.setChannel(v);
 });

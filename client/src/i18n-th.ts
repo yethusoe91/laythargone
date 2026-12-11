@@ -97,6 +97,8 @@ export const TH: Partial<Record<Key, string>> = {
   score: 'คะแนน',
   bot: 'บอต',
   voiceJoin: 'แชทเสียง',
+  voiceTapMic: 'แตะ 🎙 เพื่อพูด',
+  voiceMute: 'ปิดเสียงผู้เล่นอื่น',
   voiceStarting: 'กำลังเปิดไมค์…',
   voiceHold: 'กด V ค้างเพื่อพูด',
   voiceHoldTouch: 'แตะค้างเพื่อพูด',

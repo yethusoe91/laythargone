@@ -18,7 +18,7 @@ const HTTPS_PORT = process.env.HTTPS_PORT === '0' ? 0 : Number(process.env.HTTPS
 const HOST = process.env.HOST || '0.0.0.0';
 const TICK_HZ = 20;
 const ROOT = process.env.APP_ROOT || resolve(import.meta.dirname, '..');
-const DIST = join(ROOT, 'dist');
+const DIST = process.env.WEB_DIR || join(ROOT, 'dist');
 const CERT_DIR = join(ROOT, '.cert');
 const PROD = process.env.NODE_ENV === 'production';
 const MAX_RTC_BYTES = 20_000;

@@ -101,6 +101,8 @@ const dict = {
   score: ['Score', 'အမှတ်'],
   bot: ['bot', 'bot'],
   voiceJoin: ['Voice chat', 'အသံဖြင့် စကားပြော'],
+  voiceTapMic: ['Tap 🎙 to talk', 'စကားပြောရန် 🎙 ကိုနှိပ်ပါ'],
+  voiceMute: ['Mute other players', 'တခြားသူတွေရဲ့ အသံ ပိတ်မည်'],
   voiceStarting: ['Starting mic…', 'မိုက် ဖွင့်နေသည်…'],
   voiceHold: ['Hold V to talk', 'V ကိုဖိပြီး ပြောပါ'],
   voiceHoldTouch: ['Hold to talk', 'ဖိပြီး ပြောပါ'],

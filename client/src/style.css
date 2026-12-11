@@ -1406,6 +1406,27 @@ input[type='range'] {
   border: 1px solid var(--card-border);
   touch-action: none;
 }
+.ptt.no-mic {
+  opacity: 0.75;
+}
+.spk {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-self: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  background: rgba(255, 243, 223, 0.08) !important;
+  border: 1px solid var(--card-border);
+}
+.spk.muted {
+  opacity: 0.7;
+}
+.spk.ping {
+  animation: suggest 1.2s ease-in-out infinite;
+  border-color: var(--gold);
+}
 .ptt.active {
   border-color: #3fdc7a;
   background: #1f5a3a !important;
@@ -2407,6 +2428,7 @@ details.help-list summary {
   }
   .in-game .voice-card {
     padding: 4px;
+    flex-direction: column;
   }
 }
 @media (max-width: 600px) {
