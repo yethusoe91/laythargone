@@ -49,6 +49,9 @@ export class Voice {
 
   constructor(private net: Net, private hooks: VoiceHooks) {
     this.status = Voice.supported() ? 'off' : 'unsupported';
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.wake();
+    });
   }
 
   static supported(): boolean {
@@ -81,6 +84,7 @@ export class Voice {
       return;
     }
     this.stream = stream;
+    this.keepAwake();
     if (listening) {
       this.applySenders();
       if (this.openMic) this.setTalking(true);
@@ -110,12 +114,8 @@ export class Voice {
     this.out = this.ctx.createGain();
     this.out.gain.value = this.muted ? 0 : 1;
     this.out.connect(this.ctx.destination);
-    await this.ctx.resume().catch(() => undefined);
-    if (this.ctx.state !== 'running') {
-      const wake = () => void this.ctx?.resume().catch(() => undefined);
-      addEventListener('pointerdown', wake, { once: true, capture: true });
-      addEventListener('keydown', wake, { once: true, capture: true });
-    }
+    this.ctx.onstatechange = () => this.keepAwake();
+    this.keepAwake();
     await new Promise<void>((done) => {
       const timer = setTimeout(done, ICE_WAIT_MS);
       this.iceReady = () => {
@@ -132,13 +132,30 @@ export class Voice {
     if (this.openMic && this.stream) this.setTalking(true);
   }
 
+  private readonly wake = () => {
+    if (!this.ctx || this.ctx.state === 'running' || this.ctx.state === 'closed') return;
+    void this.ctx.resume().catch(() => undefined);
+    for (const peer of this.peers.values()) if (peer.audio.paused && peer.audio.srcObject) void peer.audio.play().catch(() => undefined);
+  };
+
+  private keepAwake(): void {
+    const asleep = !!this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed';
+    for (const type of ['pointerdown', 'touchend', 'keydown'] as const) {
+      if (asleep) addEventListener(type, this.wake, { capture: true, passive: true });
+      else removeEventListener(type, this.wake, { capture: true });
+    }
+    if (asleep) void this.ctx!.resume().catch(() => undefined);
+  }
+
   disable(): void {
     if (this.status === 'on') this.net.send({ t: 'voice', on: false });
     for (const id of [...this.peers.keys()]) this.closePeer(id);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    if (this.ctx) this.ctx.onstatechange = null;
     this.ctx?.close().catch(() => undefined);
     this.ctx = null;
+    this.keepAwake();
     this.out = null;
     this.talking = false;
     this.speaking.clear();
