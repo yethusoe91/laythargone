@@ -53,6 +53,7 @@ interface KiteVisual {
   pos: THREE.Vector3;
   shake: number;
   recoil: number;
+  paint: string;
   heading: number;
 }
 
@@ -60,6 +61,27 @@ interface Burst {
   points: THREE.Points;
   vel: Float32Array;
   start: number;
+}
+
+const BEAD_EVERY = 25;
+const TINT_STOPS: [number, THREE.Color][] = [
+  [0, new THREE.Color('#ffffff')],
+  [0.6, new THREE.Color('#ffffff')],
+  [0.75, new THREE.Color('#ffd36b')],
+  [0.9, new THREE.Color('#ff7a4a')],
+  [1, new THREE.Color('#ff3b30')],
+];
+const tint = new THREE.Color();
+function lineTint(fill: number): THREE.Color {
+  const f = Math.min(1, Math.max(0, fill));
+  for (let i = 1; i < TINT_STOPS.length; i++) {
+    const [b, cb] = TINT_STOPS[i];
+    if (f <= b) {
+      const [a, ca] = TINT_STOPS[i - 1];
+      return tint.copy(ca).lerp(cb, (f - a) / Math.max(1e-6, b - a));
+    }
+  }
+  return tint.copy(TINT_STOPS[TINT_STOPS.length - 1][1]);
 }
 
 let dotTex: THREE.Texture | null = null;
@@ -759,8 +781,9 @@ export class Game {
     this.world.add(group);
     const geo = new LineGeometry();
     geo.setPositions(new Float32Array(LINE_POINTS * 3));
+    geo.setColors(new Float32Array(LINE_POINTS * 3).fill(1));
     const mine = p.id === this.me;
-    const mat = new LineMaterial({ color: mine ? '#ffffff' : '#f4efe6', linewidth: mine ? LINE_MINE : LINE_OTHER, transparent: true, opacity: mine ? 0.95 : 0.75, worldUnits: false });
+    const mat = new LineMaterial({ color: mine ? '#ffffff' : '#f4efe6', vertexColors: true, linewidth: mine ? LINE_MINE : LINE_OTHER, transparent: true, opacity: mine ? 0.95 : 0.75, worldUnits: false });
     smoothEdges(mat);
     mat.resolution.copy(this.lineResolution);
     const line = new Line2(geo, mat);
@@ -786,6 +809,7 @@ export class Game {
       side: null,
       shake: 0,
       recoil: 0,
+      paint: '',
       falling: null,
       pos: new THREE.Vector3(),
       heading: 0,
@@ -1102,6 +1126,7 @@ export class Game {
         const rec = (now - v.recoil) / 1000;
         const flick = rec < 0.7 ? Math.sin(rec * 28) * Math.exp(-rec * 6) : 0;
         this.drawLine(v.line, start, v.pos, stringSag(st) * (1 + flick * 1.6), stringBow(this.lastSnap?.cross ?? 0) + flick * 0.03, v.shake);
+        this.paintLine(v, st.len);
         v.line.visible = true;
       } else {
         const cutAt = v.falling?.cutAt ?? v.pos;
@@ -1112,6 +1137,7 @@ export class Game {
         const rest = lower.clone().addScaledVector(dir, 3.5).setY(0.06);
         const k = v.falling ? Math.min(1, (now - v.falling.start) / 1400) : 1;
         const ease = k * k;
+        this.paintLine(v, 0);
         this.drawLine(v.line, start.clone().lerp(lower, ease), cutAt.clone().lerp(rest, ease), 0.02 + 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.4)));
         v.line.visible = true;
       }
@@ -1343,6 +1369,27 @@ export class Game {
       arm.rotation.x += (target - arm.rotation.x) * k;
     }
   }
+
+  private paintLine(v: KiteVisual, len: number) {
+    const fill = len > 0 ? len / Math.max(1, v.info.maxLine) : 0;
+    const key = len > 0 ? `${Math.round(len)}` : '0';
+    if (v.paint === key) return;
+    v.paint = key;
+    const attr = v.line.geometry.attributes.instanceColorStart as THREE.InterleavedBufferAttribute;
+    const arr = attr.data.array as Float32Array;
+    const base = lineTint(fill);
+    const bead = this.tmpColor.set(TEAM_COLORS[v.info.team]);
+    const n = LINE_POINTS - 1;
+    for (let i = 0; i < n; i++) {
+      const d0 = len - (i / n) * len;
+      const d1 = len - ((i + 1) / n) * len;
+      const c = len > 0 && Math.floor(d0 / BEAD_EVERY) > Math.floor(d1 / BEAD_EVERY) && d1 > 1 ? bead : base;
+      arr.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
+    }
+    attr.data.needsUpdate = true;
+  }
+
+  private readonly tmpColor = new THREE.Color();
 
   private drawLine(line: Line2, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0, shake = 0) {
     const start = line.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
