@@ -169,13 +169,39 @@ function track(pid: unknown, name: unknown, kite: unknown): string | undefined {
   return pid;
 }
 
-setInterval(() => store.online(sockets.size), 10000);
+setInterval(() => {
+  store.online(sockets.size);
+  if (!draining) store.absorb();
+}, 10000);
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {
     store.flush();
     process.exit(0);
   });
 }
+
+let draining = false;
+const DRAIN_MAX_MS = 15 * 60_000;
+const matchesLive = () => [...rooms.values()].some((r) => r.phase === 'playing' && r.humans.some((h) => !h.away));
+
+function drain() {
+  if (draining) return;
+  draining = true;
+  console.log(`draining: ${rooms.size} rooms, ${sockets.size} sockets`);
+  server.close();
+  httpsServer?.close();
+  store.drain();
+  for (const ws of sockets.values()) sendTo(ws, { t: 'update' });
+  const started = Date.now();
+  const check = setInterval(() => {
+    if (matchesLive() && Date.now() - started < DRAIN_MAX_MS) return;
+    clearInterval(check);
+    console.log('drained, exiting');
+    for (const ws of sockets.values()) ws.close(1012, 'update');
+    setTimeout(() => process.exit(0), 500);
+  }, 2000);
+}
+process.on('SIGUSR2', drain);
 
 function roomSender(room: () => Room) {
   return (to: string | null, msg: ServerMsg) => {
@@ -243,6 +269,11 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
       return;
     }
     const room = playerRoom.get(id);
+    if (draining && (msg.t === 'create' || msg.t === 'quick' || msg.t === 'join')) {
+      sendTo(ws, { t: 'update' });
+      ws.close(1012, 'update');
+      return;
+    }
     switch (msg.t) {
       case 'create': {
         leave(id);

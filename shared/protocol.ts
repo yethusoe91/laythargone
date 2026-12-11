@@ -137,6 +137,7 @@ export type ServerMsg =
   | Snapshot
   | CutMsg
   | { t: 'error'; message: string }
+  | { t: 'update' }
   | { t: 'voice-peers'; ids: string[] }
   | { t: 'voice-join'; id: string }
   | { t: 'voice-leave'; id: string }

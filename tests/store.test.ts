@@ -64,3 +64,27 @@ describe('player store', () => {
     expect(s.leaderboard(room.settings.location)).toHaveLength(0);
   });
 });
+
+describe('deploy hand-off', () => {
+  it('a draining server passes its last results to the new one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lay-'));
+    try {
+      const old = new Store(dir);
+      old.seen(A, 'Mya', DEFAULT_KITE);
+      old.drain();
+      const fresh = new Store(dir);
+      old.cut(A, 2, 'pyithu', true);
+      old.matchEnd(A, true);
+      fresh.seen(B, 'Su', DEFAULT_KITE);
+      expect(fresh.absorb()).toBe(2);
+      expect(fresh.getProfile(A)).toMatchObject({ cuts: 1, wins: 1, matches: 1, best: 2 });
+      expect(fresh.leaderboard('pyithu')[0]).toMatchObject({ name: 'Mya', cuts: 1 });
+      old.flush();
+      fresh.flush();
+      expect(new Store(dir).getProfile(A)).toMatchObject({ cuts: 1 });
+      expect(new Store(dir).getProfile(B)).not.toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

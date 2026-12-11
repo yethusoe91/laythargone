@@ -189,7 +189,18 @@ function startResume() {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+let updateReady = false;
+
+function applyUpdate() {
+  showReconnecting(true);
+  reconnectEl.querySelector('b')?.replaceChildren(t('updating'));
+  reconnectEl.querySelector('span')?.replaceChildren('');
+  saveSession(null);
+  setTimeout(() => location.reload(), 600);
+}
+
 function go(step: Step) {
+  if (step === 'play' && updateReady) return applyUpdate();
   if (step !== 'play') state.mode = null;
   if (step === 'play' && PID) net.send({ t: 'profile', pid: PID });
   state.step = step;
@@ -1207,6 +1218,10 @@ net.on((msg) => {
     case 'cut':
       game.onCut(msg);
       break;
+    case 'update':
+      updateReady = true;
+      if (!state.room) applyUpdate();
+      break;
     case 'error':
       state.step = 'play';
       state.error = serverError(msg.message);
@@ -1217,6 +1232,7 @@ net.on((msg) => {
 });
 
 net.onClose = () => {
+  if (updateReady && state.room?.phase !== 'playing') return applyUpdate();
   if (voice.status === 'on') {
     voiceWasOn = true;
     voiceHadMic = voice.hasMic;

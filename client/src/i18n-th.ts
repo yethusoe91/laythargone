@@ -130,6 +130,7 @@ export const TH: Partial<Record<Key, string>> = {
   voiceOff: 'ออกจากแชทเสียง',
   touching: 'สายกำลังเกี่ยวกัน!',
   touchingSub: 'ดึงต่อเพื่อตัด!',
+  updating: 'กำลังอัปเดตเป็นเวอร์ชันใหม่…',
   touchUp: 'คุณอยู่บน ดึงเพื่อตัด!',
   touchDown: 'คุณอยู่ล่าง ไต่ให้สูงขึ้น!',
   safeLine: 'สายสั้น = ปลอดภัย ปล่อยสายเพื่อสู้',

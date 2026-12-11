@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { KiteConfig } from '../shared/config.ts';
 import type { LeaderLine, Profile } from '../shared/protocol.ts';
@@ -21,6 +21,11 @@ interface Data {
   weeks: Record<string, Record<string, Record<string, number>>>;
   usage: Record<string, DayUsage>;
 }
+
+type Delta =
+  | { op: 'cut'; pid: string; streak: number; place: string; ranked: boolean }
+  | { op: 'end'; pid: string; won: boolean }
+  | { op: 'start'; mode: string; place: string };
 
 const SAVE_DELAY_MS = 5000;
 const KEEP_WEEKS = 8;
@@ -47,6 +52,7 @@ export class Store {
   private file: string | null;
   private timer: NodeJS.Timeout | null = null;
   private dayPlayers = new Map<string, Set<string>>();
+  private handoff: string | null = null;
 
   constructor(dir: string | null) {
     this.file = dir ? join(dir, 'store.json') : null;
@@ -82,6 +88,7 @@ export class Store {
   }
 
   cut(pid: string, streak: number, place: string, ranked: boolean): void {
+    this.hand({ op: 'cut', pid, streak, place, ranked });
     const p = this.profile(pid);
     p.cuts++;
     p.best = Math.max(p.best, streak);
@@ -94,6 +101,7 @@ export class Store {
   }
 
   matchEnd(pid: string, won: boolean): void {
+    this.hand({ op: 'end', pid, won });
     const p = this.profile(pid);
     p.matches++;
     if (won) p.wins++;
@@ -101,6 +109,7 @@ export class Store {
   }
 
   matchStart(mode: string, place: string): void {
+    this.hand({ op: 'start', mode, place });
     const u = this.usage();
     u.matches[mode] = (u.matches[mode] ?? 0) + 1;
     u.places[place] = (u.places[place] ?? 0) + 1;
@@ -139,15 +148,49 @@ export class Store {
     for (const d of [...this.dayPlayers.keys()]) if (d !== today()) this.dayPlayers.delete(d);
   }
 
+  drain(): void {
+    this.flush();
+    if (this.file) this.handoff = `${this.file}.handoff`;
+  }
+
+  absorb(): number {
+    if (!this.file || this.handoff) return 0;
+    const taking = `${this.file}.handoff.${process.pid}`;
+    try {
+      renameSync(`${this.file}.handoff`, taking);
+    } catch {
+      return 0;
+    }
+    let n = 0;
+    for (const line of readFileSync(taking, 'utf8').split('\n')) {
+      if (!line) continue;
+      try {
+        const d = JSON.parse(line) as Delta;
+        if (d.op === 'cut') this.cut(d.pid, d.streak, d.place, d.ranked);
+        else if (d.op === 'end') this.matchEnd(d.pid, d.won);
+        else if (d.op === 'start') this.matchStart(d.mode, d.place);
+        n++;
+      } catch {
+        continue;
+      }
+    }
+    rmSync(taking, { force: true });
+    return n;
+  }
+
+  private hand(d: Delta): void {
+    if (this.handoff) appendFileSync(this.handoff, `${JSON.stringify(d)}\n`);
+  }
+
   save(): void {
-    if (!this.file || this.timer) return;
+    if (!this.file || this.timer || this.handoff) return;
     this.timer = setTimeout(() => this.flush(), SAVE_DELAY_MS);
   }
 
   flush(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (!this.file) return;
+    if (!this.file || this.handoff) return;
     this.prune();
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.data));
