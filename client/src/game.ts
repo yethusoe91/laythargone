@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
 import { weatherKind } from '../../shared/weather.ts';
-import { CAM_BACK, CAM_UP, SAFE_LINE, heightSide, stringBow, clamp, handPoint, kitePosition, pathDistance, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
+import { CAM_BACK, CAM_UP, CONTACT_DIST, SAFE_LINE, heightSide, stringBow, clamp, handPoint, kitePosition, pathDistance, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud, type RadarDot } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, setScrapeLevel, snap, unlockSfx } from './sfx.ts';
@@ -54,6 +54,7 @@ interface KiteVisual {
   shake: number;
   recoil: number;
   paint: string;
+  near: { d: number; t: number } | null;
   heading: number;
 }
 
@@ -64,6 +65,23 @@ interface Burst {
 }
 
 const BEAD_EVERY = 25;
+const NEAR_START = 10;
+const NEAR_SEGMENTS = 16;
+const NEAR_SPREAD = 0.09;
+const NEAR_HOT = new THREE.Color('#ff4fd8');
+
+function nearestIndex(path: Vec3[], p: Vec3): number {
+  let best = 0;
+  let bestD = Infinity;
+  path.forEach((q, i) => {
+    const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
+}
 const TINT_STOPS: [number, THREE.Color][] = [
   [0, new THREE.Color('#ffffff')],
   [0.6, new THREE.Color('#ffffff')],
@@ -810,6 +828,7 @@ export class Game {
       shake: 0,
       recoil: 0,
       paint: '',
+      near: null,
       falling: null,
       pos: new THREE.Vector3(),
       heading: 0,
@@ -1085,6 +1104,7 @@ export class Game {
       this.updateMenuCamera(time);
     }
 
+    this.updateNear();
     const tags: { v: KiteVisual; x: number; y: number; depth: number }[] = [];
     for (const v of this.visuals.values()) {
       const st = this.kiteState(v.info.id);
@@ -1173,8 +1193,8 @@ export class Game {
       const sb = this.kiteState(ib);
       if (!a || !b || !sa?.alive || !sb?.alive) continue;
       const wear = Math.max(sa.wear, sb.wear);
-      a.shake = 0.05 + sa.wear * 0.25;
-      b.shake = 0.05 + sb.wear * 0.25;
+      a.shake = 0.03 + sa.wear * 0.15;
+      b.shake = 0.03 + sb.wear * 0.15;
       shaking.add(ia).add(ib);
       const pa = stringPath(handPoint(a.info.anchor), a.pos, stringSag(sa), 16, bow);
       const pb = stringPath(handPoint(b.info.anchor), b.pos, stringSag(sb), 16, bow);
@@ -1370,11 +1390,40 @@ export class Game {
     }
   }
 
+  private updateNear() {
+    const bow = stringBow(this.lastSnap?.cross ?? 0);
+    const paths = new Map<string, Vec3[]>();
+    for (const v of this.visuals.values()) {
+      v.near = null;
+      const st = this.kiteState(v.info.id);
+      if (this.playing && st?.alive && v.kite.visible) paths.set(v.info.id, stringPath(handPoint(v.info.anchor), v.pos, stringSag(st), NEAR_SEGMENTS, bow));
+    }
+    const list = [...paths.keys()];
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = this.visuals.get(list[i])!;
+        const b = this.visuals.get(list[j])!;
+        if (a.info.team === b.info.team) continue;
+        const pa = paths.get(list[i])!;
+        const pb = paths.get(list[j])!;
+        const hit = pathDistance(pa, pb);
+        if (hit.dist > NEAR_START) continue;
+        for (const [v, path] of [[a, pa], [b, pb]] as const) {
+          if (v.near && v.near.d <= hit.dist) continue;
+          v.near = { d: hit.dist, t: nearestIndex(path, hit.point) / NEAR_SEGMENTS };
+        }
+      }
+    }
+  }
+
   private paintLine(v: KiteVisual, len: number) {
     const fill = len > 0 ? len / Math.max(1, v.info.maxLine) : 0;
-    const key = len > 0 ? `${Math.round(len)}` : '0';
+    const glow = v.near && len > 0 ? Math.min(1, Math.max(0, (NEAR_START - v.near.d) / (NEAR_START - CONTACT_DIST))) : 0;
+    const key = len > 0 ? `${Math.round(len)}|${Math.round(glow * 10)}|${v.near ? Math.round(v.near.t * 20) : -1}` : '0';
     if (v.paint === key) return;
     v.paint = key;
+    const mine = v.info.id === this.me;
+    if (!(mine && this.touchingNow)) v.line.material.linewidth = (mine ? LINE_MINE : LINE_OTHER) * (1 + glow * 0.9);
     const attr = v.line.geometry.attributes.instanceColorStart as THREE.InterleavedBufferAttribute;
     const arr = attr.data.array as Float32Array;
     const base = lineTint(fill);
@@ -1383,13 +1432,19 @@ export class Game {
     for (let i = 0; i < n; i++) {
       const d0 = len - (i / n) * len;
       const d1 = len - ((i + 1) / n) * len;
-      const c = len > 0 && Math.floor(d0 / BEAD_EVERY) > Math.floor(d1 / BEAD_EVERY) && d1 > 1 ? bead : base;
+      let c = len > 0 && Math.floor(d0 / BEAD_EVERY) > Math.floor(d1 / BEAD_EVERY) && d1 > 1 ? bead : base;
+      if (glow > 0 && v.near) {
+        const off = (i + 0.5) / n - v.near.t;
+        const w = Math.min(1, glow * 1.3) * Math.exp(-(off * off) / (2 * NEAR_SPREAD * NEAR_SPREAD));
+        if (w > 0.02) c = this.glowColor.copy(c).lerp(NEAR_HOT, w);
+      }
       arr.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
     }
     attr.data.needsUpdate = true;
   }
 
   private readonly tmpColor = new THREE.Color();
+  private readonly glowColor = new THREE.Color();
 
   private drawLine(line: Line2, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0, shake = 0) {
     const start = line.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
