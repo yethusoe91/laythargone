@@ -6,10 +6,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
 import { weatherKind } from '../../shared/weather.ts';
-import { CAM_BACK, CAM_UP, SAFE_LINE, heightSide, stringBow, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
+import { CAM_BACK, CAM_UP, SAFE_LINE, heightSide, stringBow, clamp, handPoint, kitePosition, pathDistance, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
 import { Hud, type RadarDot } from './hud.ts';
 import { t, type Key } from './i18n.ts';
-import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
+import { chime, setScrape, setScrapeLevel, snap, unlockSfx } from './sfx.ts';
+import { Sparks } from './sparks.ts';
 import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
 import { animateScenery, buildRealScenery, buildScenery, disposeTree, type RealPlace } from './scenery.ts';
 
@@ -48,8 +49,10 @@ interface KiteVisual {
   tagBar: HTMLElement;
   tagHt: HTMLElement | null;
   side: 'up' | 'down' | null;
-  falling: { start: number; pos: THREE.Vector3; vel: THREE.Vector3; spin: number } | null;
+  falling: { start: number; pos: THREE.Vector3; drift: THREE.Vector3; side: THREE.Vector3; phase: number; cutAt: THREE.Vector3 } | null;
   pos: THREE.Vector3;
+  shake: number;
+  recoil: number;
   heading: number;
 }
 
@@ -268,6 +271,9 @@ export class Game {
   private visuals = new Map<string, KiteVisual>();
   private lineResolution = new THREE.Vector2(window.innerWidth, window.innerHeight);
   private bursts: Burst[] = [];
+  private sparks = new Sparks(dotTexture());
+  private shake = { at: 0, amp: 0 };
+  private lastBuzz = 0;
   private sun!: THREE.Sprite;
   private loc: LocationDef | null = null;
   private room: RoomInfo | null = null;
@@ -317,7 +323,7 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
     this.applyQuality();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.scene.add(this.world);
+    this.scene.add(this.world, this.sparks.points);
     this.scene.add(this.camera);
     this.hud = new Hud(hudEl);
     this.tagLayer = document.createElement('div');
@@ -778,6 +784,8 @@ export class Game {
       tagBar: tag.querySelector('.bar b')!,
       tagHt: tag.querySelector('.ht'),
       side: null,
+      shake: 0,
+      recoil: 0,
       falling: null,
       pos: new THREE.Vector3(),
       heading: 0,
@@ -819,15 +827,28 @@ export class Game {
   onCut(msg: CutMsg): void {
     const loser = this.visuals.get(msg.loser);
     const winner = this.visuals.get(msg.winner);
+    const at = new THREE.Vector3(msg.at.x, msg.at.y, msg.at.z);
     if (loser) {
+      const a = loser.info.anchor;
+      const drift = new THREE.Vector3(loser.pos.x - a.x, 0, loser.pos.z - a.z);
+      if (drift.lengthSq() < 0.01) drift.set(0, 0, -1);
+      drift.normalize();
       loser.falling = {
         start: performance.now(),
         pos: loser.pos.clone(),
-        vel: new THREE.Vector3((Math.random() - 0.5) * 3, -1.5, -4 - Math.random() * 3),
-        spin: (Math.random() - 0.5) * 6,
+        drift: drift.clone().multiplyScalar(2.2 + Math.random()),
+        side: new THREE.Vector3(-drift.z, 0, drift.x),
+        phase: Math.random() * Math.PI * 2,
+        cutAt: msg.winner ? at : loser.pos.clone(),
       };
     }
-    this.burst(new THREE.Vector3(msg.at.x, msg.at.y, msg.at.z), winner ? TEAM_COLORS[winner.info.team] : '#ffffff');
+    if (winner) winner.recoil = performance.now();
+    if (msg.winner) this.sparks.snap(at, winner ? TEAM_COLORS[winner.info.team] : '#ffffff');
+    else this.burst(at, '#ffffff');
+    if (msg.winner && (msg.winner === this.me || msg.loser === this.me)) {
+      this.shake = { at: performance.now(), amp: msg.loser === this.me ? 0.16 : 0.08 };
+      this.hud.flash(msg.winner === this.me);
+    }
     if (!msg.winner && msg.loser === this.me) {
       this.hud.cheer(t('crashed'), t('respawn'), 'lose');
       navigator.vibrate?.([40, 40, 80]);
@@ -1061,12 +1082,14 @@ export class Game {
         if (v.flyer) v.flyer.rotation.y = Math.atan2(-(p.x - v.info.anchor.x), -(p.z - v.info.anchor.z));
         v.kite.visible = true;
       } else if (v.falling) {
-        const age = (now - v.falling.start) / 1000;
-        v.pos.copy(v.falling.pos).addScaledVector(v.falling.vel, age);
-        v.pos.y -= 0.5 * 2.5 * age * age;
+        const f = v.falling;
+        const age = (now - f.start) / 1000;
+        const sway = Math.sin(age * 2.3 + f.phase);
+        v.pos.copy(f.pos).addScaledVector(f.drift, age).addScaledVector(f.side, sway * 1.4);
+        v.pos.y -= 1.3 * age + 0.6 * Math.abs(sway);
         v.kite.position.copy(v.pos);
-        v.kite.rotation.z += v.falling.spin * dt;
-        v.kite.rotation.x += v.falling.spin * 0.5 * dt;
+        v.kite.rotation.z = sway * 0.7;
+        v.kite.rotation.x = 0.3 + Math.cos(age * 2.3 + f.phase) * 0.35;
         v.kite.visible = v.pos.y > -2;
       } else {
         v.kite.visible = false;
@@ -1076,14 +1099,20 @@ export class Game {
       const hand = handPoint(v.info.anchor);
       const start = new THREE.Vector3(hand.x, hand.y, hand.z);
       if (st.alive) {
-        this.drawLine(v.line, start, v.pos, stringSag(st), stringBow(this.lastSnap?.cross ?? 0));
+        const rec = (now - v.recoil) / 1000;
+        const flick = rec < 0.7 ? Math.sin(rec * 28) * Math.exp(-rec * 6) : 0;
+        this.drawLine(v.line, start, v.pos, stringSag(st) * (1 + flick * 1.6), stringBow(this.lastSnap?.cross ?? 0) + flick * 0.03, v.shake);
         v.line.visible = true;
       } else {
-        const dir = new THREE.Vector3(v.pos.x - start.x, 0, v.pos.z - start.z);
+        const cutAt = v.falling?.cutAt ?? v.pos;
+        const dir = new THREE.Vector3(cutAt.x - start.x, 0, cutAt.z - start.z);
         if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
         dir.normalize();
         const lower = new THREE.Vector3(start.x, start.y - 1.15, start.z);
-        this.drawLine(v.line, lower, lower.clone().addScaledVector(dir, 3.5).setY(0.06), 0.02);
+        const rest = lower.clone().addScaledVector(dir, 3.5).setY(0.06);
+        const k = v.falling ? Math.min(1, (now - v.falling.start) / 1400) : 1;
+        const ease = k * k;
+        this.drawLine(v.line, start.clone().lerp(lower, ease), cutAt.clone().lerp(rest, ease), 0.02 + 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.4)));
         v.line.visible = true;
       }
       if (v.flyer) this.poseFlyer(v.flyer, st.alive, dt);
@@ -1098,11 +1127,50 @@ export class Game {
       }
     }
     this.placeTags(tags);
+    this.updateFight(now, dt, meV);
     this.updatePointer(meV);
     this.updateRadar(meV);
     this.updateCoach(now, dt);
 
     this.sendInput(now);
+  }
+
+  private updateFight(now: number, dt: number, meV: KiteVisual | undefined) {
+    const pairs = this.playing ? (this.lastSnap?.touch ?? []) : [];
+    const shaking = new Set<string>();
+    let mine: { me: number; foe: number } | null = null;
+    const bow = stringBow(this.lastSnap?.cross ?? 0);
+    for (const [ia, ib] of pairs) {
+      const a = this.visuals.get(ia);
+      const b = this.visuals.get(ib);
+      const sa = this.kiteState(ia);
+      const sb = this.kiteState(ib);
+      if (!a || !b || !sa?.alive || !sb?.alive) continue;
+      const wear = Math.max(sa.wear, sb.wear);
+      a.shake = 0.05 + sa.wear * 0.25;
+      b.shake = 0.05 + sb.wear * 0.25;
+      shaking.add(ia).add(ib);
+      const pa = stringPath(handPoint(a.info.anchor), a.pos, stringSag(sa), 16, bow);
+      const pb = stringPath(handPoint(b.info.anchor), b.pos, stringSag(sb), 16, bow);
+      const hit = pathDistance(pa, pb).point;
+      this.sparks.rub(new THREE.Vector3(hit.x, hit.y, hit.z), 25 + 110 * wear, dt, [TEAM_COLORS[a.info.team], TEAM_COLORS[b.info.team]]);
+      if (ia === this.me) mine = { me: sa.wear, foe: sb.wear };
+      else if (ib === this.me) mine = { me: sb.wear, foe: sa.wear };
+    }
+    for (const v of this.visuals.values()) if (!shaking.has(v.info.id)) v.shake = 0;
+    this.sparks.update(dt);
+    this.hud.setTug(mine ? (1 - mine.me) / Math.max(0.01, 2 - mine.me - mine.foe) : null);
+    setScrapeLevel(mine ? mine.me : 0);
+    if (mine && now - this.lastBuzz > 380 - 300 * Math.max(mine.me, mine.foe)) {
+      this.lastBuzz = now;
+      navigator.vibrate?.(12);
+    }
+    const age = (now - this.shake.at) / 1000;
+    if (age < 0.35 && meV) {
+      const amp = this.shake.amp * (1 - age / 0.35);
+      this.camera.position.x += (Math.random() - 0.5) * amp;
+      this.camera.position.y += (Math.random() - 0.5) * amp;
+    }
   }
 
   private markHeight(v: KiteVisual, meV: KiteVisual | undefined) {
@@ -1276,11 +1344,18 @@ export class Game {
     }
   }
 
-  private drawLine(line: Line2, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0) {
+  private drawLine(line: Line2, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0, shake = 0) {
     const start = line.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
     const buf = start.data;
     const arr = buf.array as Float32Array;
     const pts = stringPath(from, to, sag, LINE_POINTS - 1, bow);
+    if (shake > 0) {
+      const n = pts.length - 1;
+      for (let i = 1; i < n; i++) {
+        const w = Math.sin((Math.PI * i) / n) * shake;
+        pts[i] = { x: pts[i].x + (Math.random() - 0.5) * w, y: pts[i].y + (Math.random() - 0.5) * w, z: pts[i].z + (Math.random() - 0.5) * w };
+      }
+    }
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];

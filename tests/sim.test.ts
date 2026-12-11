@@ -7,6 +7,8 @@ import {
   pointsForStreak,
   resolveContacts,
   heightSide,
+  measureSlide,
+  SLIDE_FULL,
   segmentDistance,
   stepKite,
   type SimPlayer,
@@ -69,9 +71,9 @@ describe('cutting', () => {
     expect(d.dist).toBeLessThan(1.0);
   });
 
-  it('a pulling kite cuts an idle kite', () => {
+  it('a moving string cuts a still one', () => {
     const [a, b] = crossingPair();
-    a.kite.pulling = true;
+    a.kite.slide = SLIDE_FULL;
     let events: ReturnType<typeof resolveContacts> = [];
     for (let i = 0; i < 400 && events.length === 0; i++) events = resolveContacts([a, b], 0.05, fixed);
     expect(events).toHaveLength(1);
@@ -95,6 +97,22 @@ describe('cutting', () => {
     expect(kitePosition(a.anchor, a.kite).y).toBeGreaterThan(kitePosition(b.anchor, b.kite).y + 2);
     resolveContacts([a, b], 0.05, fixed);
     expect(b.kite.wear).toBeGreaterThan(a.kite.wear);
+  });
+
+  it('pulling or letting out slides the string, holding still does not', () => {
+    const run = (input: { steer: number; pull: boolean; letOut: boolean }, len = 40, maxLine = 120) => {
+      const k = { ...newKite(fixed), len };
+      const anchor = { x: 0, y: 1, z: 0 };
+      for (let i = 0; i < 40; i++) {
+        stepKite(k, input, 0.05, 1, maxLine);
+        measureSlide(k, anchor, 0.05);
+      }
+      return k.slide;
+    };
+    const idle = run({ steer: 0, pull: false, letOut: false });
+    expect(run({ steer: 0, pull: true, letOut: false })).toBeGreaterThan(idle * 2);
+    expect(run({ steer: 0, pull: false, letOut: true })).toBeGreaterThan(idle * 2);
+    expect(run({ steer: 0, pull: false, letOut: true }, 120, 120)).toBeLessThan(run({ steer: 0, pull: false, letOut: true }));
   });
 
   it('height side ignores small gaps', () => {

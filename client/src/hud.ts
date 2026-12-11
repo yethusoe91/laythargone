@@ -33,6 +33,7 @@ export class Hud {
   private feedItems: HTMLElement[] = [];
   private safeSeen = false;
   private touchSide: 'up' | 'down' | null = null;
+  private tugShown = -1;
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -54,6 +55,7 @@ export class Hud {
     if (helpSeen < HELP_MATCHES) localStorage.setItem('hudHelpSeen', String(helpSeen + 1));
     this.safeSeen = false;
     this.touchSide = null;
+    this.tugShown = -1;
     this.el.innerHTML = `
       <div class="hud-score" title="${esc(loc.name)} · ${t('firstTo', { n: room.settings.targetCuts })}">
         <div class="s-team blue" title="${t('blue')}"><b data-ref="blue">0</b><span class="s-pips" data-ref="bluePips"></span></div>
@@ -76,7 +78,8 @@ export class Hud {
         <button class="hud-btn letout" data-ref="letout"><b class="my">လွှတ်</b>${label('လွှတ်', t('letOut'))}</button>
       </div>
       <div class="hud-safe" data-ref="safe">🛡 ${t('safeLine')}</div>
-      <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span data-ref="touchSub">${t('touchingSub')}</span></div>
+      <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span data-ref="touchSub">${t('touchingSub')}</span><i class="tug"><i data-ref="tug"></i></i></div>
+      <div class="hud-flash" data-ref="flash"></div>
       <div class="hud-pointer" data-ref="pointer"><i class="arrow">➤</i><span data-ref="pointerLabel"></span></div>
       <div class="hud-coach" data-ref="coach" hidden><span class="coach-icon">💡</span><div data-ref="coachText"></div><small data-ref="coachStep"></small></div>
       ${helpSeen < HELP_MATCHES ? `<div class="hud-help" data-ref="help">${t('helpShort')}</div>` : ''}
@@ -195,6 +198,23 @@ export class Hud {
     this.safeSeen = true;
     el.classList.add('show');
     setTimeout(() => el.classList.remove('show'), 5000);
+  }
+
+  setTug(share: number | null): void {
+    const r = Math.round((share ?? 0.5) * 50) * 2;
+    if (r === this.tugShown) return;
+    this.tugShown = r;
+    if (this.refs.tug) this.refs.tug.style.width = `${r}%`;
+    this.refs.touch?.classList.toggle('winning', r > 55);
+    this.refs.touch?.classList.toggle('losing', r < 45);
+  }
+
+  flash(win: boolean): void {
+    const f = this.refs.flash;
+    if (!f) return;
+    f.className = `hud-flash ${win ? 'win' : 'lose'}`;
+    void f.offsetWidth;
+    f.classList.add('go');
   }
 
   setTouchSide(side: 'up' | 'down' | null): void {

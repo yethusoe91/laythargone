@@ -34,6 +34,7 @@ import {
   LAUNCH_LINE,
   pointsForStreak,
   resolveContacts,
+  measureSlide,
   acceptReported,
   type ReportedKite,
   respawnKite,
@@ -337,6 +338,7 @@ export class Room {
       }
     }
 
+    for (const p of all) if (p.kite.alive) measureSlide(p.kite, p.anchor, dt);
     const hooked = this.touch;
     this.touch = [];
     for (const ev of resolveContacts(all, dt, this.rng, this.touch, hooked, stringBow(this.cross))) {

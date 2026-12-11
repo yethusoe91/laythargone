@@ -1,5 +1,5 @@
 let ctx: AudioContext | null = null;
-let scrape: { stop: (at: number) => void } | null = null;
+let scrape: { stop: (at: number) => void; level: (x: number, at: number) => void } | null = null;
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
 
 function audio(): AudioContext | null {
@@ -29,7 +29,7 @@ function noise(c: BaseAudioContext): AudioBuffer {
   return buf;
 }
 
-export function buildScrape(c: BaseAudioContext, dest: AudioNode, t0: number): { stop: (at: number) => void } {
+export function buildScrape(c: BaseAudioContext, dest: AudioNode, t0: number): { stop: (at: number) => void; level: (x: number, at: number) => void } {
   const src = c.createBufferSource();
   src.buffer = noise(c);
   src.loop = true;
@@ -61,6 +61,12 @@ export function buildScrape(c: BaseAudioContext, dest: AudioNode, t0: number): {
   lfo.start(t0);
   sweep.start(t0);
   return {
+    level(x: number, at: number) {
+      out.gain.setTargetAtTime(0.16 + 0.18 * x, at, 0.1);
+      band.Q.setTargetAtTime(0.9 + 2 * x, at, 0.1);
+      lfo.frequency.setTargetAtTime(17 + 26 * x, at, 0.1);
+      sweep.frequency.setTargetAtTime(0.9 + 3 * x, at, 0.1);
+    },
     stop(at: number) {
       out.gain.cancelScheduledValues(at);
       out.gain.setTargetAtTime(0, at, 0.05);
@@ -141,6 +147,10 @@ export function setScrape(on: boolean): void {
     scrape.stop(a.currentTime);
     scrape = null;
   }
+}
+
+export function setScrapeLevel(x: number): void {
+  if (scrape && ctx) scrape.level(Math.min(1, Math.max(0, x)), ctx.currentTime);
 }
 
 export function chime(win: boolean): void {

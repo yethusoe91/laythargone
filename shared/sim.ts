@@ -19,6 +19,9 @@ export interface KiteState {
   lettingOut: boolean;
   lastAttacker: string | null;
   hooked: boolean;
+  slide: number;
+  mark: Vec3 | null;
+  markLen: number;
 }
 
 export interface PlayerInput {
@@ -154,6 +157,9 @@ export function newKite(rng: () => number = Math.random, len = LAUNCH_LINE): Kit
     lettingOut: false,
     lastAttacker: null,
     hooked: false,
+    slide: 0,
+    mark: null,
+    markLen: len,
   };
 }
 
@@ -249,10 +255,23 @@ export function segmentDistance(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3): { dist:
   return { dist: length(sub(c1, c2)), point: scale(add(c1, c2), 0.5) };
 }
 
+export const SLIDE_FULL = 5;
+const SLIDE_SMOOTH = 6;
+
+export function measureSlide(k: KiteState, anchor: Vec3, dt: number): void {
+  const pos = kitePosition(anchor, k);
+  if (k.mark && dt > 0) {
+    const reel = Math.abs(k.len - k.markLen) / dt;
+    const sweep = Math.hypot(pos.x - k.mark.x, pos.y - k.mark.y, pos.z - k.mark.z) / dt;
+    const v = reel + sweep * 0.25;
+    k.slide += (v - k.slide) * Math.min(1, dt * SLIDE_SMOOTH);
+  }
+  k.mark = pos;
+  k.markLen = k.len;
+}
+
 export function attackPower(k: KiteState): number {
-  if (k.lettingOut) return 1.1;
-  if (k.pulling) return 1;
-  return 0.3;
+  return 0.3 + 0.8 * clamp(k.slide / SLIDE_FULL, 0, 1);
 }
 
 export const HEIGHT_EDGE = 1.15;
@@ -413,6 +432,8 @@ export function cutKite(k: KiteState, now: number): void {
   k.wear = 0;
   k.pulling = false;
   k.lettingOut = false;
+  k.slide = 0;
+  k.mark = null;
 }
 
 export function respawnKite(k: KiteState, rng: () => number = Math.random, len = LAUNCH_LINE): void {

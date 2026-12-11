@@ -3225,3 +3225,56 @@ ol.board .rank {
     top: calc(var(--edge) + 142px);
   }
 }
+
+.hud-touch .tug {
+  position: relative;
+  display: block;
+  width: 180px;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.hud-touch .tug i {
+  display: block;
+  height: 100%;
+  width: 50%;
+  background: linear-gradient(90deg, #ffc83d, #ffe9a8);
+  transition: width 0.15s;
+}
+.hud-touch .tug::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: rgba(255, 243, 223, 0.7);
+}
+.hud-touch.losing .tug i {
+  background: linear-gradient(90deg, #ff8a5c, #ffc2a8);
+}
+.hud-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.hud-flash.win {
+  background: radial-gradient(circle, rgba(255, 236, 170, 0.35), transparent 70%);
+}
+.hud-flash.lose {
+  background: radial-gradient(circle, transparent 40%, rgba(200, 30, 20, 0.45));
+}
+.hud-flash.go {
+  animation: flash 0.45s ease-out;
+}
+@keyframes flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
