@@ -10,10 +10,8 @@ export interface HudControls {
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-function clampFlow(kmh: number): number {
-  return Math.min(2.6, Math.max(0.5, 3 - kmh * 0.1));
-}
+const label = (word: string, text: string) => (text === word ? '' : `<small>${text}</small>`);
+const HELP_MATCHES = 2;
 
 export class Hud {
   readonly controls: HudControls = { pull: false, letOut: false, steer: 0 };
@@ -26,50 +24,52 @@ export class Hud {
   private refs: Record<string, HTMLElement> = {};
   private cheerTimer = 0;
   private feedItems: HTMLElement[] = [];
+  private safeSeen = false;
 
   constructor(el: HTMLElement) {
     this.el = el;
+    const peek = (e: KeyboardEvent) => {
+      if (e.code !== 'Tab' || !this.room || (e.target as HTMLElement).closest?.('input, textarea')) return;
+      if (!this.el.contains(this.refs.board ?? null)) return;
+      e.preventDefault();
+      this.refs.board?.classList.toggle('peek', e.type === 'keydown');
+    };
+    addEventListener('keydown', peek);
+    addEventListener('keyup', peek);
   }
 
   mount(room: RoomInfo, me: string): void {
     this.room = room;
     this.me = me;
     const loc = findLocation(room.settings.location);
+    const helpSeen = Number(localStorage.getItem('hudHelpSeen')) || 0;
+    if (helpSeen < HELP_MATCHES) localStorage.setItem('hudHelpSeen', String(helpSeen + 1));
+    this.safeSeen = false;
     this.el.innerHTML = `
-      <div class="hud-match">
-        <div class="m-head"><span class="m-place">${esc(loc.name)}</span><span class="m-count" data-ref="count"></span></div>
-        <div class="m-clock" data-ref="clock">0:00</div>
-        <div class="m-team blue"><span class="m-name">${t('blue')}</span><div class="pips" data-ref="bluePips"></div><b data-ref="blue">0</b></div>
-        <div class="m-team red"><span class="m-name">${t('red')}</span><div class="pips" data-ref="redPips"></div><b data-ref="red">0</b></div>
-        <div class="m-goal">${t('firstTo', { n: room.settings.targetCuts })}</div>
-      </div>
-      <div class="hud-compass" data-ref="compass" title="${t('compass')}">
-        <div class="c-ring" data-ref="ring"><b class="c-n">N</b><i class="c-e">E</i><i class="c-s">S</i><i class="c-w">W</i></div>
-        <div class="c-arrow" data-ref="windArrow"><span></span><i class="c-flow"></i><i class="c-flow"></i><i class="c-flow"></i></div>
-        <div class="c-speed" data-ref="windSpeed"></div>
+      <div class="hud-score" title="${esc(loc.name)} · ${t('firstTo', { n: room.settings.targetCuts })}">
+        <div class="s-team blue" title="${t('blue')}"><b data-ref="blue">0</b><span class="s-pips" data-ref="bluePips"></span></div>
+        <div class="s-mid">
+          <div class="s-clock" data-ref="clock">0:00</div>
+          <div class="s-info"><span class="s-wind" data-ref="compass" title="${t('compass')}"><i data-ref="windArrow">↑</i><b data-ref="windSpeed"></b></span><span data-ref="weather" title="${esc(loc.weather)}">☀ ${loc.tempC}°</span></div>
+        </div>
+        <div class="s-team red" title="${t('red')}"><span class="s-pips" data-ref="redPips"></span><b data-ref="red">0</b></div>
       </div>
       ${document.fullscreenEnabled ? `<button class="hud-fs fs-toggle" data-ref="fs" aria-label="${t('fullscreen')}" title="${t('fullscreen')} (F)">${this.fsIcon()}</button>` : ''}
       <button class="hud-menu" data-ref="menu" aria-label="${t('menu')}">☰</button>
-      <div class="hud-roster" data-ref="board"></div>
+      <div class="hud-roster${room.settings.teamSize > 1 ? ' teams' : ''}" data-ref="board"></div>
       <div class="hud-feed" data-ref="feed"></div>
       <div class="hud-banner" data-ref="cheer"><div class="cheer-main"></div><div class="cheer-sub"></div></div>
-      <div class="hud-gauge">
-        <div class="g-line"><span>🧵 ${t('lineOut')}</span><b data-ref="line">0 m</b><div class="g-bar"><i data-ref="lineBar"></i></div></div>
-        <div class="g-row">
-          <span title="${t('altitude')}">⛰ <b data-ref="alt">0 m</b></span>
-          <span data-ref="weather" title="${esc(loc.weather)}">☀ <b>${loc.tempC}°</b></span>
-        </div>
-      </div>
       <div class="hud-steer" data-ref="pad" aria-label="steer"><i class="pad-arc"></i><i class="pad-hint">◀ ▶</i><b class="pad-knob" data-ref="knob"></b></div>
       <div class="hud-actions">
-        <button class="hud-btn pull" data-ref="pull"><b class="my">ဆွဲ</b><small>${t('pull')}</small></button>
-        <button class="hud-btn letout" data-ref="letout"><b class="my">လွှတ်</b><small>${t('letOut')}</small></button>
+        <div class="hud-line" title="${t('lineOut')}"><span>🧵 <b data-ref="line">0 m</b></span><i class="l-bar"><i data-ref="lineBar"></i></i></div>
+        <button class="hud-btn pull" data-ref="pull"><b class="my">ဆွဲ</b>${label('ဆွဲ', t('pull'))}</button>
+        <button class="hud-btn letout" data-ref="letout"><b class="my">လွှတ်</b>${label('လွှတ်', t('letOut'))}</button>
       </div>
       <div class="hud-safe" data-ref="safe">🛡 ${t('safeLine')}</div>
       <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span>${t('touchingSub')}</span></div>
       <div class="hud-pointer" data-ref="pointer"><i class="arrow">➤</i><span data-ref="pointerLabel"></span></div>
       <div class="hud-coach" data-ref="coach" hidden><span class="coach-icon">💡</span><div data-ref="coachText"></div><small data-ref="coachStep"></small></div>
-      <div class="hud-help" data-ref="help">${t('helpShort')}</div>
+      ${helpSeen < HELP_MATCHES ? `<div class="hud-help" data-ref="help">${t('helpShort')}</div>` : ''}
       <div class="hud-rotate${sessionStorage.getItem('rotateSeen') ? ' gone' : ''}" data-ref="rotate"><span>📱↻</span><p>${t('rotate')}</p><button data-ref="rotateX" aria-label="close">✕</button></div>`;
     const pips = (n: number) => Array.from({ length: n }, () => '<i></i>').join('');
     this.el.querySelector('[data-ref="bluePips"]')!.innerHTML = pips(room.settings.targetCuts);
@@ -87,7 +87,7 @@ export class Hud {
     this.bindPad(this.refs.pad, this.refs.knob);
     this.refs.menu.onclick = () => this.onMenu?.();
     if (this.refs.fs) this.refs.fs.onclick = () => this.onFullscreen?.();
-    setTimeout(() => this.refs.help?.classList.add('fade'), 8000);
+    setTimeout(() => this.refs.help?.classList.add('fade'), 5000);
     this.setRoom(room);
   }
 
@@ -95,30 +95,23 @@ export class Hud {
     const el = this.refs.weather;
     if (!el || !this.room) return;
     const loc = findLocation(this.room.settings.location);
-    el.innerHTML = w ? `${weatherIcon(w)} <b>${w.temp}°</b>` : `☀ <b>${loc.tempC}°</b>`;
+    el.textContent = w ? `${weatherIcon(w)} ${w.temp}°` : `☀ ${loc.tempC}°`;
     el.title = w ? `${t('live')} · ${w.wind} km/h` : loc.weather;
   }
 
-  private compassState = { heading: NaN, wind: NaN, kmh: NaN };
+  private compassState = { wind: NaN, kmh: NaN };
 
   setCompass(heading: number, windFrom: number | null, kmh: number): void {
     const c = this.compassState;
     const r = Math.round;
-    if (r(heading) !== r(c.heading) && this.refs.ring) {
-      this.refs.ring.style.transform = `rotate(${-heading}deg)`;
-      this.refs.ring.style.setProperty('--h', `${heading}deg`);
-    }
     const to = windFrom === null ? null : windFrom + 180 - heading;
     if (to === null) this.refs.windArrow?.classList.add('off');
     else if (r(to) !== r(c.wind) && this.refs.windArrow) {
       this.refs.windArrow.classList.remove('off');
       this.refs.windArrow.style.transform = `rotate(${to}deg)`;
     }
-    if (r(kmh) !== r(c.kmh) && this.refs.windSpeed) {
-      this.refs.windSpeed.innerHTML = `${r(kmh)}<small>km/h</small>`;
-      this.refs.compass?.style.setProperty('--flow', `${clampFlow(kmh).toFixed(2)}s`);
-    }
-    this.compassState = { heading, wind: to ?? NaN, kmh };
+    if (r(kmh) !== r(c.kmh) && this.refs.windSpeed) this.refs.windSpeed.textContent = `${r(kmh)} km/h`;
+    this.compassState = { wind: to ?? NaN, kmh };
   }
 
   highlight(ref: string, on: boolean): void {
@@ -127,12 +120,9 @@ export class Hud {
 
   setRoom(room: RoomInfo): void {
     this.room = room;
-    if (!this.refs.count) return;
-    const humans = room.players.filter((p) => !p.bot).length;
-    this.refs.count.textContent = `👥 ${humans}/${room.settings.teamSize * 2}`;
   }
 
-  update(snap: Snapshot, alt: number, lineOut: number, maxLine: number, windKmh: number): void {
+  update(snap: Snapshot, lineOut: number, maxLine: number): void {
     if (!this.room) return;
     this.refs.blue.textContent = String(snap.scores.blue);
     this.refs.red.textContent = String(snap.scores.red);
@@ -144,8 +134,7 @@ export class Hud {
     const s = String(snap.timeLeft % 60).padStart(2, '0');
     this.refs.clock.textContent = `${m}:${s}`;
     this.refs.clock.classList.toggle('low', snap.timeLeft <= 15);
-    this.refs.alt.textContent = `${Math.max(0, Math.round(alt))} m`;
-    this.refs.line.textContent = `${Math.round(lineOut)} / ${maxLine} m`;
+    this.refs.line.textContent = `${Math.round(lineOut)}/${maxLine} m`;
     if (snap.board) this.renderBoard(snap.board);
   }
 
@@ -186,7 +175,16 @@ export class Hud {
   }
 
   setSafe(on: boolean): void {
-    this.refs.safe?.classList.toggle('show', on);
+    const el = this.refs.safe;
+    if (!el) return;
+    if (!on) {
+      el.classList.remove('show');
+      return;
+    }
+    if (this.safeSeen || el.classList.contains('show')) return;
+    this.safeSeen = true;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 5000);
   }
 
   setTouching(on: boolean): void {

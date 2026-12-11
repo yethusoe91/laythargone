@@ -1018,7 +1018,7 @@ export class Game {
 
       if (this.lastSnap && this.lastSnap !== this.hudSnap) {
         this.hudSnap = this.lastSnap;
-        this.hud.update(this.lastSnap, meV.pos.y - (this.loc?.standHeight ?? 0), st?.len ?? 0, meV.info.maxLine, this.lastSnap.wind * 18);
+        this.hud.update(this.lastSnap, st?.len ?? 0, meV.info.maxLine);
         this.hud.setSafe(!!st?.alive && st.len < SAFE_LINE && !this.room?.settings.practice && this.tipId !== 'letout');
         this.hud.setCompass(this.viewBearing(), this.liveHere()?.dir ?? null, this.lastSnap.wind * 18);
       }
