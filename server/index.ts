@@ -91,8 +91,39 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   }
   let file = normalize(join(DIST, urlPath));
   if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
+  const code = file.endsWith('index.html') ? roomCodeOf(req.url ?? '') : null;
+  if (code) {
+    res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
+    res.end(roomPage(code));
+    return;
+  }
   res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
   createReadStream(file).pipe(res);
+}
+
+function roomCodeOf(url: string): string | null {
+  const code = new URLSearchParams(url.split('?')[1] ?? '').get('room')?.toUpperCase().trim() ?? '';
+  return /^[A-Z0-9]{3,8}$/.test(code) ? code : null;
+}
+
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+function roomPage(code: string): string {
+  const html = readFileSync(join(DIST, 'index.html'), 'utf8');
+  const room = rooms.get(code);
+  const loc = room ? findLocation(room.settings.location) : null;
+  const title = loc ? `Join my kite fight at ${loc.name} · Laythargone` : `Join my kite fight · Laythargone`;
+  const size = room ? `${room.settings.teamSize} v ${room.settings.teamSize}` : 'Team';
+  const desc = `Room ${code}. ${size} kite fighting${loc ? ` over ${loc.area}` : ''}. Tap to join, free in your browser.`;
+  const meta = (key: string, value: string) => (tag: string) => tag.replace(new RegExp(`(<meta (?:property|name)="${key}" content=")[^"]*(")`), `$1${attr(value)}$2`);
+  const site = /<meta property="og:url" content="([^"]*?)\/"/.exec(html)?.[1] ?? '';
+  return [
+    meta('og:title', title),
+    meta('twitter:title', title),
+    meta('og:description', desc),
+    meta('twitter:description', desc),
+    meta('og:url', `${site}/?room=${code}`),
+  ].reduce((h, f) => f(h), html);
 }
 
 const store = new Store(process.env.DATA_DIR || (PROD ? null : '.data'));
