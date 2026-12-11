@@ -54,6 +54,12 @@ const voice = new Voice(net, {
   },
 });
 
+function savedCountry(): Country | 'all' {
+  const saved = localStorage.getItem('country');
+  if (saved === 'all' || COUNTRIES.some((c) => c.id === saved)) return saved as Country | 'all';
+  return getLang() === 'th' ? 'th' : 'all';
+}
+
 const params = new URLSearchParams(location.search);
 const state = {
   step: 'place' as Step,
@@ -64,7 +70,7 @@ const state = {
   team: undefined as Team | undefined,
   editingKite: false,
   placePick: false,
-  country: (localStorage.getItem('country') ?? (getLang() === 'th' ? 'th' : 'all')) as Country | 'all',
+  country: savedCountry(),
   mode: null as Mode | null,
   friendsTab: 'create' as 'create' | 'join',
   kiteTab: 'shape' as KiteTab,
@@ -899,7 +905,7 @@ screens.addEventListener('click', (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.act) return act(d.act);
-  if (d.country) {
+  if (d.country && (d.country === 'all' || COUNTRIES.some((c) => c.id === d.country))) {
     state.country = d.country as Country | 'all';
     localStorage.setItem('country', state.country);
     return render();

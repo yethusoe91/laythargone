@@ -3,9 +3,9 @@ import { DEFAULT_KITE } from '../shared/config.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
 import { Room, sanitizeName, sanitizeSettings } from '../server/room.ts';
 
-function makeRoom(teamSize = 2, bots = true) {
+function makeRoom(teamSize = 2, bots = true, location = 'botahtaung') {
   const sent: ServerMsg[] = [];
-  const room = new Room('TEST', sanitizeSettings({ location: 'botahtaung', teamSize, targetCuts: 5, duration: 120, bots }), (_to, m) => sent.push(m));
+  const room = new Room('TEST', sanitizeSettings({ location, teamSize, targetCuts: 5, duration: 120, bots }), (_to, m) => sent.push(m));
   return { room, sent };
 }
 
@@ -40,6 +40,16 @@ describe('Room', () => {
     expect(room.players.size).toBe(1);
     expect(room.phase).toBe('ended');
     expect(room.winner).toBe('blue');
+  });
+
+  it('bots in Thai places get Thai names', () => {
+    const { room } = makeRoom(3, true, 'sanamluang');
+    room.addHuman('a', 'Aye', DEFAULT_KITE);
+    room.start('a');
+    const names = [...room.players.values()].filter((p) => p.bot).map((p) => p.name);
+    expect(names.length).toBe(5);
+    expect(names.some((n) => ['Ko Thet', 'Ma Phyu', 'Hla Hla'].includes(n))).toBe(false);
+    expect(names.some((n) => ['Somchai', 'Nok', 'Ploy', 'Beam', 'Kanya', 'Arthit', 'Mali', 'Tong', 'Fah', 'Chai', 'Pim', 'Nong', 'Ton'].includes(n))).toBe(true);
   });
 
   it('bots default to off', () => {

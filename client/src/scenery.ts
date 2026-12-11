@@ -746,13 +746,16 @@ function distantRange(group: THREE.Group, dirX: number, dirZ: number, dist: numb
   group.add(chedi);
 }
 
+let lanternParts: { geo: THREE.BufferGeometry; mat: THREE.Material } | null = null;
 function skyLantern(group: THREE.Group, x: number, y: number, z: number) {
-  const g = new THREE.Group();
-  const paper = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.8, 1.8, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ffb347', side: THREE.DoubleSide }));
-  g.add(paper);
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff1b0' }));
-  glow.position.y = -0.6;
-  g.add(glow);
+  if (!lanternParts) {
+    const mat = new THREE.MeshBasicMaterial({ color: '#ffbe5c' });
+    mat.userData.shared = true;
+    const geo = new THREE.CylinderGeometry(1.1, 0.8, 1.8, 8);
+    geo.userData.shared = true;
+    lanternParts = { geo, mat };
+  }
+  const g = new THREE.Mesh(lanternParts.geo, lanternParts.mat);
   g.position.set(x, y, z);
   g.scale.setScalar(2.2);
   g.userData.bob = Math.random() * 6;
@@ -1211,7 +1214,7 @@ function bakeStatic(root: THREE.Group): THREE.Group {
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    mesh.geometry?.dispose();
+    if (!mesh.geometry?.userData.shared) mesh.geometry?.dispose();
     const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
     for (const m of mats) {
       if (m.userData.shared) continue;
@@ -1408,8 +1411,8 @@ function realBuilding(group: THREE.Group, pts: [number, number][], h: number, y:
   group.add(roof, walls);
 }
 
-function realWall(group: THREE.Group, pts: [number, number][], ground: (x: number, z: number) => number, towers = true) {
-  const brick = lambert(towers ? '#b4513a' : '#e6dfcf', { flat: true });
+function realWall(group: THREE.Group, pts: [number, number][], ground: (x: number, z: number) => number, towers = true, color = '#b4513a') {
+  const brick = lambert(color, { flat: true });
   const ring = [...pts, pts[0]];
   let corner = 0;
   for (let i = 0; i + 1 < ring.length; i++) {
@@ -1633,6 +1636,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
     g2.position.set(s.x, ground(s.x, s.z), s.z);
     g.add(g2);
   }
+  const wallTone = data.features?.some((f) => f.kind === 'grandpalace') ? '#e6dfcf' : '#b4513a';
   const custom = (data.features ?? []).filter((f) => f.kind === 'prang' || f.kind === 'lotusbud');
   const big = data.stupas.filter((s) => s.style !== 'temple' && (/shwedagon/i.test(s.name) || s.size >= 4) && !custom.some((f) => Math.hypot(f.x - s.x, f.z - s.z) < 80)).sort((a, b) => b.size - a.size).slice(0, low ? 12 : 30);
   for (const s of big) {
@@ -1658,7 +1662,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
 
   for (const w of data.water) {
     if (!w.holes.length || !/moat/i.test(w.name ?? '')) continue;
-    for (const hole of w.holes) realWall(g, pairs(hole), ground, loc.country !== 'th');
+    for (const hole of w.holes) realWall(g, pairs(hole), ground, loc.country !== 'th', wallTone);
     const outer = pairs(w.p);
     for (let i = 0; i < outer.length; i++) {
       const [x1, z1] = outer[i];
@@ -1674,7 +1678,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
       }
     }
   }
-  for (const wall of data.walls) realWall(g, pairs(wall), ground, loc.country !== 'th');
+  for (const wall of data.walls) realWall(g, pairs(wall), ground, loc.country !== 'th', wallTone);
 
   const palms = ['ubein', 'beach', 'cove', 'kohdoot', 'jetty'].includes(loc.scenery);
   for (let i = 0; i < 260 * treeShare; i++) {
@@ -1735,7 +1739,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
     if (f.kind === 'lotusbud') lotusBud(g, f.x, f.z, 1, ground(f.x, f.z));
     if (f.kind === 'doisuthep') distantRange(g, f.x, f.z, 4600, 760);
     if (f.kind === 'lanterns') {
-      for (let i = 0; i < (low ? 24 : 60); i++) {
+      for (let i = 0; i < (low ? 20 : 40); i++) {
         const x = (rng() - 0.5) * 1200;
         const z = -120 - rng() * 900;
         skyLantern(g, x, ground(x, z) + 30 + rng() * 260, z);

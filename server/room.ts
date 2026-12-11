@@ -62,6 +62,7 @@ const LEVEL_TUNING: Record<BotLevel, { skill: number; mult: number }> = {
 };
 
 const BOT_NAMES = ['Ko Thet', 'Ma Phyu', 'Maung Maung', 'Hla Hla', 'Ko Naing', 'Ma Khin', 'Tun Tun', 'Yadanar', 'Wai Yan', 'Htet Htet', 'Ko Lwin', 'Sandar', 'Lin'];
+const THAI_BOT_NAMES = ['Somchai', 'Nok', 'Ploy', 'Beam', 'Kanya', 'Arthit', 'Mali', 'Tong', 'Fah', 'Chai', 'Pim', 'Nong', 'Ton'];
 const CLIENT_STATE_TIMEOUT = 0.5;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -466,7 +467,8 @@ export class Room {
   private addBot(team: Team): void {
     const used = new Set([...this.players.values()].map((p) => p.name));
     const pick = <T>(arr: T[]) => arr[Math.floor(this.rng() * arr.length)];
-    const free = BOT_NAMES.filter((n) => !used.has(n));
+    const names = findLocation(this.settings.location).country === 'th' ? THAI_BOT_NAMES : BOT_NAMES;
+    const free = names.filter((n) => !used.has(n));
     const name = free.length ? pick(free) : `Bot ${this.seq}`;
     const shape = pick(SHAPES);
     const festival = activeEvent()?.pattern;
