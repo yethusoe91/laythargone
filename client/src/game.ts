@@ -1110,7 +1110,7 @@ export class Game {
     const toScreen = (nx: number, ny: number) => [((nx + 1) / 2) * innerWidth, ((1 - ny) / 2) * innerHeight];
     if (!behind && Math.abs(x) < 0.9 && Math.abs(y) < 0.85) {
       const [sx, sy] = toScreen(x, y);
-      return this.hud.pointer({ x: sx, y: sy, angle: 0, onScreen: true, label });
+      return this.hud.pointer({ x: sx, y: sy, angle: 0, onScreen: true, label: `${Math.round(bestD)} m` });
     }
     if (Math.abs(x) + Math.abs(y) < 1e-3) y = -1;
     const m = Math.max(Math.abs(x) / 0.85, Math.abs(y) / 0.7);
