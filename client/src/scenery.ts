@@ -332,8 +332,8 @@ function station(g: THREE.Group, rng: Rng) {
   stupa(g, 380, -620, 5, 23);
 }
 
-function temple(group: THREE.Group, x: number, z: number, s: number, rng: Rng) {
-  const brick = rng() < 0.5 ? '#a85a3a' : '#b8693f';
+function temple(group: THREE.Group, x: number, z: number, s: number, rng: Rng, tones = ['#a85a3a', '#b8693f']) {
+  const brick = tones[Math.floor(rng() * tones.length)];
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
     const w = (9 - i * 2.2) * s;
@@ -583,6 +583,180 @@ function fireBalloon(group: THREE.Group, x: number, y: number, z: number, color:
   g.position.set(x, y, z);
   g.userData.bob = Math.random() * 6;
   g.userData.rise = 0.6 + Math.random() * 0.8;
+  g.name = 'balloon';
+  group.add(g);
+}
+
+function gable(len: number, w: number, h: number, mat: THREE.Material): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(1, 1, 1, 3);
+  geo.rotateX(-Math.PI / 2);
+  geo.rotateY(Math.PI / 2);
+  geo.translate(0, 0.5, 0);
+  geo.scale(len, h / 1.5, w / Math.sqrt(3));
+  return new THREE.Mesh(geo, mat);
+}
+
+function thaiHall(group: THREE.Group, x: number, z: number, s: number, y = 0, rot = 0, roof = '#c4462f', trim = '#2f7d4f') {
+  const g = new THREE.Group();
+  const len = 30 * s;
+  const w = 14 * s;
+  const wallH = 7 * s;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(len, wallH, w), lambert('#f3eee2'));
+  body.position.y = wallH / 2;
+  g.add(body);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(len + 4 * s, 1.4 * s, w + 4 * s), lambert('#e4dccb'));
+  plinth.position.y = 0.7 * s;
+  g.add(plinth);
+  for (let tier = 0; tier < 3; tier++) {
+    const k = 1 - tier * 0.22;
+    const r = gable(len * k + 3 * s, (w + 3 * s) * k, 9 * s * k, lambert(tier % 2 ? trim : roof, { flat: true }));
+    r.position.y = wallH + tier * 3.2 * s;
+    g.add(r);
+  }
+  for (const sx of [-1, 1]) {
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.5 * s, 4 * s, 6), gold());
+    finial.position.set((sx * (len + 3 * s)) / 2, wallH + 9 * s, 0);
+    finial.rotation.z = -sx * 0.5;
+    g.add(finial);
+  }
+  g.position.set(x, y, z);
+  g.rotation.y = rot;
+  group.add(g);
+}
+
+function spireHall(group: THREE.Group, x: number, z: number, s: number, y = 0, rot = 0) {
+  thaiHall(group, x, z, s, y, rot, '#b8402c', '#2b6b4a');
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(2.4 * s, 22 * s, 8), gold());
+  spire.position.set(x, y + 7 * s + 9 * s + 9 * s, z);
+  group.add(spire);
+}
+
+function prang(group: THREE.Group, x: number, z: number, s: number, y = 0) {
+  const g = new THREE.Group();
+  const stone = lambert('#ece6d8', { flat: true });
+  const terraces = [[34, 6], [26, 6], [19, 5]] as const;
+  let top = 0;
+  for (const [w, h] of terraces) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, w * s), stone);
+    t.position.y = top + (h * s) / 2;
+    g.add(t);
+    top += h * s;
+  }
+  const profile = [[0, 0], [8, 0], [8.4, 4], [7.4, 10], [7.8, 14], [6.6, 22], [6.9, 26], [5.4, 34], [5.6, 38], [3.8, 46], [2.6, 52], [1.4, 58], [0.5, 64], [0, 70]].map(([a, b]) => new THREE.Vector2(a * s, b * s));
+  const tower = new THREE.Mesh(new THREE.LatheGeometry(profile, 12), stone);
+  tower.position.y = top;
+  g.add(tower);
+  for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const mini = new THREE.Mesh(new THREE.LatheGeometry(profile.map((v) => v.clone().multiplyScalar(0.38)), 10), stone);
+    mini.position.set(dx * 14 * s, 0, dz * 14 * s);
+    g.add(mini);
+  }
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.4 * s, 8 * s, 6), gold());
+  tip.position.y = top + 72 * s;
+  g.add(tip);
+  g.position.set(x, y, z);
+  group.add(g);
+}
+
+function lotusBud(group: THREE.Group, x: number, z: number, s: number, y = 0) {
+  const g = new THREE.Group();
+  const laterite = lambert('#8f8777', { flat: true });
+  const stucco = lambert('#c9c1ae', { flat: true });
+  let top = 0;
+  for (const [w, h] of [[28, 3], [22, 3], [17, 3], [13, 4]] as const) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, w * s), laterite);
+    t.position.y = top + (h * s) / 2;
+    g.add(t);
+    top += h * s;
+  }
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(8 * s, 9 * s, 8 * s), stucco);
+  shaft.position.y = top + 4.5 * s;
+  g.add(shaft);
+  top += 9 * s;
+  const bud = [[0, 0], [4.2, 0], [5.6, 2.5], [5.2, 6], [3.4, 9.5], [1.6, 12], [0.6, 15], [0.25, 19], [0, 21]].map(([a, b]) => new THREE.Vector2(a * s, b * s));
+  const crown = new THREE.Mesh(new THREE.LatheGeometry(bud, 12), stucco);
+  crown.position.y = top;
+  g.add(crown);
+  for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const prangette = new THREE.Mesh(new THREE.ConeGeometry(2.2 * s, 12 * s, 4), laterite);
+    prangette.position.set(dx * 9 * s, 13 * s + 6 * s, dz * 9 * s);
+    g.add(prangette);
+  }
+  for (let row = 0; row < 2; row++)
+    for (let i = 0; i < 6; i++) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.9 * s, 1 * s, 9 * s, 8), laterite);
+      col.position.set((-12.5 + i * 5) * s, 4.5 * s, (24 + row * 7) * s);
+      g.add(col);
+    }
+  const buddha = new THREE.Group();
+  const robe = lambert('#ece6d6');
+  const lap = new THREE.Mesh(new THREE.BoxGeometry(9 * s, 3 * s, 6 * s), robe);
+  lap.position.y = 1.5 * s;
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(2.2 * s, 3.4 * s, 7 * s, 10), robe);
+  torso.position.y = 6.5 * s;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(1.7 * s, 12, 10), robe);
+  head.position.y = 11.6 * s;
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.6 * s, 2.6 * s, 8), gold());
+  flame.position.y = 14 * s;
+  buddha.add(lap, torso, head, flame);
+  buddha.position.set(-26 * s, 0, 6 * s);
+  buddha.rotation.y = Math.PI / 2;
+  g.add(buddha);
+  g.position.set(x, y, z);
+  group.add(g);
+}
+
+function grandPalace(group: THREE.Group, x: number, z: number, y = 0) {
+  const wall = lambert('#f4efe4');
+  for (const [wx, wz, len, rot] of [[0, 150, 420, 0], [-210, 0, 300, Math.PI / 2], [210, 0, 300, Math.PI / 2]] as const) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(len, 6, 3), wall);
+    w.position.set(x + wx, y + 3, z + wz);
+    w.rotation.y = rot;
+    group.add(w);
+  }
+  stupa(group, x - 60, z + 40, 3.6, y + 2);
+  spireHall(group, x + 70, z - 20, 2.4, y, 0);
+  thaiHall(group, x - 10, z + 70, 2, y, Math.PI / 2);
+  thaiHall(group, x + 120, z + 80, 1.7, y, 0, '#d6683a', '#215f8c');
+  thaiHall(group, x - 140, z - 40, 1.8, y, Math.PI / 2, '#c4462f', '#2f7d4f');
+  const prangGroup = new THREE.Group();
+  prang(prangGroup, 0, 0, 0.32);
+  for (const dx of [-40, -20, 0, 20]) {
+    const p = prangGroup.clone();
+    p.position.set(x - 120 + dx, y, z + 110);
+    group.add(p);
+  }
+}
+
+function distantRange(group: THREE.Group, dirX: number, dirZ: number, dist: number, peak: number) {
+  const len = Math.hypot(dirX, dirZ) || 1;
+  const ux = dirX / len;
+  const uz = dirZ / len;
+  const haze = new THREE.MeshLambertMaterial({ color: '#56677f', flatShading: true, fog: false });
+  for (let i = -5; i <= 5; i++) {
+    const h = peak * (1 - Math.abs(i) * 0.12) * (0.85 + ((i * 37) % 7) * 0.03);
+    const r = peak * 1.6;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), haze);
+    m.position.set(ux * dist - uz * i * r * 0.9, h / 2 - 20, uz * dist + ux * i * r * 0.9);
+    group.add(m);
+  }
+  const glint = new THREE.MeshBasicMaterial({ color: '#ffd35a', fog: false });
+  const chedi = new THREE.Mesh(new THREE.ConeGeometry(6, 28, 10), glint);
+  chedi.position.set(ux * (dist - 30), peak - 6, uz * (dist - 30));
+  group.add(chedi);
+}
+
+function skyLantern(group: THREE.Group, x: number, y: number, z: number) {
+  const g = new THREE.Group();
+  const paper = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.8, 1.8, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ffb347', side: THREE.DoubleSide }));
+  g.add(paper);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff1b0' }));
+  glow.position.y = -0.6;
+  g.add(glow);
+  g.position.set(x, y, z);
+  g.scale.setScalar(2.2);
+  g.userData.bob = Math.random() * 6;
+  g.userData.rise = 0.4 + Math.random() * 0.6;
   g.name = 'balloon';
   group.add(g);
 }
@@ -1234,8 +1408,8 @@ function realBuilding(group: THREE.Group, pts: [number, number][], h: number, y:
   group.add(roof, walls);
 }
 
-function realWall(group: THREE.Group, pts: [number, number][], ground: (x: number, z: number) => number) {
-  const brick = lambert('#b4513a', { flat: true });
+function realWall(group: THREE.Group, pts: [number, number][], ground: (x: number, z: number) => number, towers = true) {
+  const brick = lambert(towers ? '#b4513a' : '#e6dfcf', { flat: true });
   const ring = [...pts, pts[0]];
   let corner = 0;
   for (let i = 0; i + 1 < ring.length; i++) {
@@ -1248,7 +1422,7 @@ function realWall(group: THREE.Group, pts: [number, number][], ground: (x: numbe
     wall.position.set(mid[0], ground(mid[0], mid[1]) + 4, mid[1]);
     wall.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
     group.add(wall);
-    for (let d = 0; d < len; d += 160) {
+    for (let d = 0; towers && d < len; d += 160) {
       const f = d / len;
       const x = x1 + (x2 - x1) * f;
       const z = z1 + (z2 - z1) * f;
@@ -1421,7 +1595,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
     const pts = pairs(w.p);
     const samples = pts.filter((_, i) => i % 3 === 0).map(([x, z]) => ground(x, z));
     const avg = samples.reduce((s, v) => s + v, 0) / samples.length;
-    const level = anchors.some((q) => inPoly(q.x, q.z, pts)) ? Math.min(avg, 0) : avg;
+    const level = w.name === 'sea' || anchors.some((q) => inPoly(q.x, q.z, pts)) ? Math.min(avg, 0) : avg;
     flatPoly(g, pts, w.holes.map(pairs), level + 0.25, waterMat).renderOrder = 1;
   }
   for (const r of data.rivers) {
@@ -1455,11 +1629,12 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
   const temples = data.stupas.filter((s) => s.style === 'temple').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, low ? 60 : 160);
   for (const s of temples) {
     const g2 = new THREE.Group();
-    temple(g2, 0, 0, clampN(s.size / 10, 0.5, 4), rng);
+    temple(g2, 0, 0, clampN(s.size / 10, 0.5, 4), rng, loc.country === 'th' ? ['#8f8777', '#9b927f', '#857c6c'] : undefined);
     g2.position.set(s.x, ground(s.x, s.z), s.z);
     g.add(g2);
   }
-  const big = data.stupas.filter((s) => s.style !== 'temple' && (/shwedagon/i.test(s.name) || s.size >= 4)).sort((a, b) => b.size - a.size).slice(0, low ? 12 : 30);
+  const custom = (data.features ?? []).filter((f) => f.kind === 'prang' || f.kind === 'lotusbud');
+  const big = data.stupas.filter((s) => s.style !== 'temple' && (/shwedagon/i.test(s.name) || s.size >= 4) && !custom.some((f) => Math.hypot(f.x - s.x, f.z - s.z) < 80)).sort((a, b) => b.size - a.size).slice(0, low ? 12 : 30);
   for (const s of big) {
     const main = /shwedagon/i.test(s.name);
     const scale = main ? 7.6 : clampN(s.size / 7, 0.4, 3.2);
@@ -1483,7 +1658,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
 
   for (const w of data.water) {
     if (!w.holes.length || !/moat/i.test(w.name ?? '')) continue;
-    for (const hole of w.holes) realWall(g, pairs(hole), ground);
+    for (const hole of w.holes) realWall(g, pairs(hole), ground, loc.country !== 'th');
     const outer = pairs(w.p);
     for (let i = 0; i < outer.length; i++) {
       const [x1, z1] = outer[i];
@@ -1499,7 +1674,7 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
       }
     }
   }
-  for (const wall of data.walls) realWall(g, pairs(wall), ground);
+  for (const wall of data.walls) realWall(g, pairs(wall), ground, loc.country !== 'th');
 
   const palms = ['ubein', 'beach', 'cove', 'kohdoot', 'jetty'].includes(loc.scenery);
   for (let i = 0; i < 260 * treeShare; i++) {
@@ -1553,6 +1728,17 @@ export function buildRealScenery(loc: LocationDef, data: RealPlace, anchors: { x
         const x = Math.cos(a) * r;
         const z = Math.sin(a) * r;
         karst(g, x, z, 80 + rng() * 160, 120 + rng() * 260, rng);
+      }
+    }
+    if (f.kind === 'grandpalace') grandPalace(g, f.x, f.z, ground(f.x, f.z));
+    if (f.kind === 'prang') prang(g, f.x, f.z, 1, ground(f.x, f.z));
+    if (f.kind === 'lotusbud') lotusBud(g, f.x, f.z, 1, ground(f.x, f.z));
+    if (f.kind === 'doisuthep') distantRange(g, f.x, f.z, 4600, 760);
+    if (f.kind === 'lanterns') {
+      for (let i = 0; i < (low ? 24 : 60); i++) {
+        const x = (rng() - 0.5) * 1200;
+        const z = -120 - rng() * 900;
+        skyLantern(g, x, ground(x, z) + 30 + rng() * 260, z);
       }
     }
     if (f.kind === 'balloons') {

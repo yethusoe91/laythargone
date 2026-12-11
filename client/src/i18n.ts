@@ -194,6 +194,7 @@ const dict = {
   soundOff: ['Off', 'ပိတ်'],
   display: ['Display', 'မျက်နှာပြင်'],
   help: ['Help', 'အကူအညီ'],
+  allCountries: ['All', 'အားလုံး'],
 } satisfies Record<string, [string, string]>;
 
 export type Key = keyof typeof dict;

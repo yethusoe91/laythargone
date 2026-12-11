@@ -3,6 +3,7 @@ import type { Key } from './i18n.ts';
 export const TH: Partial<Record<Key, string>> = {
   tagline: 'สู้ว่าวกับเพื่อน',
   pickPlace: 'วันนี้ไปเล่นว่าวที่ไหนดี?',
+  allCountries: 'ทั้งหมด',
   next: 'ถัดไป',
   back: 'กลับ',
   yourName: 'อยากให้เรียกว่าอะไร?',

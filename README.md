@@ -1,8 +1,9 @@
 # Laythargone
 
-Team kite fighting in the browser, with friends, over Myanmar skies.
+Team kite fighting in the browser, with friends, over Myanmar and Thailand skies.
 
-Pick a place (Pyithu Yin Pyin, Botahtaung Kanar, Mandalay Moat, Bagan, Inle Lake),
+Pick a place in Myanmar (Pyithu Yin Pyin, Mandalay Moat, Bagan, Inle Lake and more)
+or Thailand (Sanam Luang, Sukhothai, Chiang Mai, Pattaya, Cha-am),
 enter your name, build your kite (shape, pattern, colours, string strength), then
 create a room and send the code to friends. Blue vs red, bots fill empty spots.
 

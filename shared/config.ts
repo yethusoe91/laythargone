@@ -15,15 +15,23 @@ export interface KiteConfig {
   strength: number;
 }
 
+export type Country = 'mm' | 'th';
+export const COUNTRIES: { id: Country; flag: string; name: string; nameLocal: string }[] = [
+  { id: 'mm', flag: '🇲🇲', name: 'Myanmar', nameLocal: 'မြန်မာ' },
+  { id: 'th', flag: '🇹🇭', name: 'Thailand', nameLocal: 'ไทย' },
+];
+
 export interface LocationDef {
   id: string;
   name: string;
-  nameMy: string;
+  nameLocal: string;
+  country: Country;
   area: string;
   city: string;
   lat: number;
   lng: number;
   scenery: Scenery;
+  thumb?: string;
   facing: number;
   real?: boolean;
   skyTop: string;
@@ -39,7 +47,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'pyithu',
     name: 'Pyithu Yin Pyin',
-    nameMy: 'ပြည်သူ့ရင်ပြင်',
+    nameLocal: 'ပြည်သူ့ရင်ပြင်',
+    country: 'mm',
     area: "People's Square, Yangon",
     city: 'Yangon',
     lat: 16.7979,
@@ -58,7 +67,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'botahtaung',
     name: 'Botahtaung Kanar',
-    nameMy: 'ဗိုလ်တထောင် ကမ်းနား',
+    nameLocal: 'ဗိုလ်တထောင် ကမ်းနား',
+    country: 'mm',
     area: 'Botahtaung riverside, Yangon',
     city: 'Yangon',
     lat: 16.7697,
@@ -77,7 +87,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'mandalay',
     name: 'Mandalay Moat',
-    nameMy: 'မန္တလေး ကျုံးဘေး',
+    nameLocal: 'မန္တလေး ကျုံးဘေး',
+    country: 'mm',
     area: 'Palace moat, Mandalay',
     city: 'Mandalay',
     lat: 21.9925,
@@ -96,7 +107,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'bagan',
     name: 'Bagan Plain',
-    nameMy: 'ပုဂံ',
+    nameLocal: 'ပုဂံ',
+    country: 'mm',
     area: 'Old Bagan temples',
     city: 'Bagan',
     lat: 21.1717,
@@ -115,7 +127,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'inle',
     name: 'Inle Lake',
-    nameMy: 'အင်းလေးကန်',
+    nameLocal: 'အင်းလေးကန်',
+    country: 'mm',
     area: 'Inle Lake, Shan State',
     city: 'Inle',
     lat: 20.55,
@@ -134,7 +147,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'kyimyindaing',
     name: 'Kyimyindaing Station',
-    nameMy: 'ကြည့်မြင်တိုင် ဘူတာ',
+    nameLocal: 'ကြည့်မြင်တိုင် ဘူတာ',
+    country: 'mm',
     area: 'Circular railway, Yangon',
     city: 'Yangon',
     lat: 16.8138,
@@ -153,7 +167,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'kandawgyi',
     name: 'Kandawgyi Lake',
-    nameMy: 'ကန်တော်ကြီး',
+    nameLocal: 'ကန်တော်ကြီး',
+    country: 'mm',
     area: 'Shwedagon view, Yangon',
     city: 'Yangon',
     lat: 16.79,
@@ -172,7 +187,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'ubein',
     name: 'U Bein Bridge',
-    nameMy: 'ဦးပိန်တံတား',
+    nameLocal: 'ဦးပိန်တံတား',
+    country: 'mm',
     area: 'Taungthaman Lake, Amarapura',
     city: 'Amarapura',
     lat: 21.892,
@@ -191,7 +207,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'ngapali',
     name: 'Ngapali Beach',
-    nameMy: 'ငပလီ ကမ်းခြေ',
+    nameLocal: 'ငပလီ ကမ်းခြေ',
+    country: 'mm',
     area: 'Thandwe, Rakhine',
     city: 'Ngapali',
     lat: 18.411,
@@ -210,7 +227,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'hpaan',
     name: 'Hpa-An Fields',
-    nameMy: 'ဘားအံ လယ်ကွင်း',
+    nameLocal: 'ဘားအံ လယ်ကွင်း',
+    country: 'mm',
     area: 'Mount Zwegabin, Kayin',
     city: 'Hpa-An',
     lat: 16.889,
@@ -229,7 +247,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'kohdoot',
     name: 'Koh Doot Beach',
-    nameMy: 'ကော့ဒွတ် ကမ်းခြေ',
+    nameLocal: 'ကော့ဒွတ် ကမ်းခြေ',
+    country: 'mm',
     area: 'Ye Township, Mon State',
     city: 'Ye',
     lat: 15.5161,
@@ -248,7 +267,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'mawlamyine',
     name: 'Mawlamyine Strand',
-    nameMy: 'မော်လမြိုင် ကမ်းနား',
+    nameLocal: 'မော်လမြိုင် ကမ်းနား',
+    country: 'mm',
     area: 'Thanlwin riverside, Mon State',
     city: 'Mawlamyine',
     lat: 16.4905,
@@ -267,7 +287,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'dawei',
     name: 'Maungmagan Beach',
-    nameMy: 'မောင်းမကန် ကမ်းခြေ',
+    nameLocal: 'မောင်းမကန် ကမ်းခြေ',
+    country: 'mm',
     area: 'Dawei, Tanintharyi',
     city: 'Dawei',
     lat: 14.1517,
@@ -286,7 +307,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'putao',
     name: 'Putao Valley',
-    nameMy: 'ပူတာအို',
+    nameLocal: 'ပူတာအို',
+    country: 'mm',
     area: 'Snow peaks, Kachin State',
     city: 'Putao',
     lat: 27.3292,
@@ -305,7 +327,8 @@ export const LOCATIONS: LocationDef[] = [
   {
     id: 'taunggyi',
     name: 'Taunggyi Hills',
-    nameMy: 'တောင်ကြီး',
+    nameLocal: 'တောင်ကြီး',
+    country: 'mm',
     area: 'Fire balloon hills, Shan State',
     city: 'Taunggyi',
     lat: 20.7892,
@@ -320,6 +343,111 @@ export const LOCATIONS: LocationDef[] = [
     standHeight: 0,
     weather: 'Cool',
     tempC: 19,
+  },
+  {
+    id: 'sanamluang',
+    name: 'Sanam Luang',
+    nameLocal: 'สนามหลวง',
+    country: 'th',
+    area: 'Royal field by the Grand Palace, Bangkok',
+    city: 'Bangkok',
+    lat: 13.7552,
+    lng: 100.4931,
+    scenery: 'park',
+    thumb: 'sanamluang',
+    facing: 189,
+    real: true,
+    skyTop: '#3d6fcb',
+    skyHorizon: '#f6cfa0',
+    ground: '#7fa34a',
+    windBase: 15,
+    standHeight: 0,
+    weather: 'Hot',
+    tempC: 33,
+  },
+  {
+    id: 'pattaya',
+    name: 'Pattaya Beach',
+    nameLocal: 'หาดพัทยา',
+    country: 'th',
+    area: 'Kite on the Beach, Chonburi',
+    city: 'Pattaya',
+    lat: 12.93484,
+    lng: 100.88126,
+    scenery: 'beach',
+    thumb: 'pattaya',
+    facing: 304,
+    real: true,
+    skyTop: '#2f84d4',
+    skyHorizon: '#ffd2a4',
+    ground: '#ead7a8',
+    windBase: 20,
+    standHeight: 0,
+    weather: 'Sea breeze',
+    tempC: 31,
+  },
+  {
+    id: 'chaam',
+    name: 'Cha-am Beach',
+    nameLocal: 'หาดชะอำ',
+    country: 'th',
+    area: 'International kite festival, Phetchaburi',
+    city: 'Cha-am',
+    lat: 12.7976,
+    lng: 99.985,
+    scenery: 'beach',
+    thumb: 'chaam',
+    facing: 109,
+    real: true,
+    skyTop: '#2c8ad6',
+    skyHorizon: '#d8f0f8',
+    ground: '#e9d9ae',
+    windBase: 22,
+    standHeight: 0,
+    weather: 'Windy',
+    tempC: 30,
+  },
+  {
+    id: 'sukhothai',
+    name: 'Sukhothai Old City',
+    nameLocal: 'เมืองเก่าสุโขทัย',
+    country: 'th',
+    area: 'Historical Park, Sukhothai',
+    city: 'Sukhothai',
+    lat: 17.0172,
+    lng: 99.7062,
+    scenery: 'bagan',
+    thumb: 'sukhothai',
+    facing: 265,
+    real: true,
+    skyTop: '#5a7fd0',
+    skyHorizon: '#f9c08c',
+    ground: '#8fa155',
+    windBase: 14,
+    standHeight: 0,
+    weather: 'Sunny',
+    tempC: 32,
+  },
+  {
+    id: 'chiangmai',
+    name: 'Tha Phae Gate',
+    nameLocal: 'ประตูท่าแพ',
+    country: 'th',
+    area: 'Old city & Doi Suthep, Chiang Mai',
+    city: 'Chiang Mai',
+    lat: 18.7877,
+    lng: 98.9942,
+    scenery: 'moat',
+    thumb: 'chiangmai',
+    facing: 284,
+    real: true,
+    skyTop: '#33428f',
+    skyHorizon: '#f4a46c',
+    ground: '#7c8f52',
+    windBase: 12,
+    standHeight: 0,
+    weather: 'Cool',
+    tempC: 24,
   },
 ];
 

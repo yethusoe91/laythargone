@@ -19,6 +19,11 @@ export const PLACES = {
   dawei: { stand: [14.1380, 98.0950], look: [14.138, 98.05], radius: 1200, levels: 1, span: 9000 },
   putao: { stand: [27.3292, 97.4264], look: [27.6, 97.5], radius: 1200, levels: 1, span: 30000 },
   taunggyi: { stand: [20.7892, 97.0378], look: [20.78, 96.95], radius: 1300, levels: 2, span: 14000, features: [{ kind: 'balloons' }] },
+  sanamluang: { stand: [13.7552, 100.4931], look: [13.7516, 100.4925], radius: 1300, levels: 3, features: [{ kind: 'grandpalace', lat: 13.7510, lon: 100.4918 }, { kind: 'prang', lat: 13.7437, lon: 100.4888 }] },
+  pattaya: { stand: [12.93484, 100.88126], look: [12.9454, 100.8650], radius: 1300, levels: 6 },
+  chaam: { stand: [12.7976, 99.9850], look: [12.7917, 100.0025], radius: 1200, levels: 2 },
+  sukhothai: { stand: [17.0172, 99.7062], look: [17.0170, 99.7040], radius: 1400, levels: 1, temples: true, features: [{ kind: 'lotusbud', lat: 17.0170, lon: 99.7040 }] },
+  chiangmai: { stand: [18.7877, 98.9942], look: [18.8049, 98.9217], radius: 1300, levels: 2, span: 18000, features: [{ kind: 'doisuthep', lat: 18.8049, lon: 98.9217 }, { kind: 'lanterns' }] },
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

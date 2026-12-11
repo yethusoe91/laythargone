@@ -2,6 +2,7 @@ import './style.css';
 import {
   DEFAULT_KITE,
   DURATIONS,
+  COUNTRIES,
   LOCATIONS,
   PALETTE,
   PATTERNS,
@@ -14,6 +15,7 @@ import {
   findLocation,
   sanitizeKite,
   stringStats,
+  type Country,
   type KiteConfig,
   type LocationDef,
   type Team,
@@ -55,13 +57,14 @@ const voice = new Voice(net, {
 const params = new URLSearchParams(location.search);
 const state = {
   step: 'place' as Step,
-  locationId: localStorage.getItem('location') || LOCATIONS[0].id,
+  locationId: localStorage.getItem('location') || (getLang() === 'th' ? 'sanamluang' : LOCATIONS[0].id),
   name: localStorage.getItem('name') || '',
   kite: sanitizeKite(JSON.parse(localStorage.getItem('kite') || 'null') ?? DEFAULT_KITE),
   joinCode: (params.get('room') || '').toUpperCase(),
   team: undefined as Team | undefined,
   editingKite: false,
   placePick: false,
+  country: (localStorage.getItem('country') ?? (getLang() === 'th' ? 'th' : 'all')) as Country | 'all',
   mode: null as Mode | null,
   friendsTab: 'create' as 'create' | 'join',
   kiteTab: 'shape' as KiteTab,
@@ -326,11 +329,17 @@ function eventBanner(): string {
 
 const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5).sort((a, b) => Number(b.id === EVENT?.place) - Number(a.id === EVENT?.place));
 
+function countryTabs(): string {
+  const tab = (id: string, label: string) => `<button class="chip${state.country === id ? ' sel' : ''}" data-country="${id}">${label}</button>`;
+  const local = (c: (typeof COUNTRIES)[number]) => (getLang() === 'en' ? c.name : `${c.name} · ${c.nameLocal}`);
+  return `<div class="chips country-tabs">${tab('all', `🌏 ${t('allCountries')}`)}${COUNTRIES.map((c) => tab(c.id, `${c.flag} ${esc(local(c))}`)).join('')}</div>`;
+}
+
 function placeCards(selected: string) {
-  return PLACE_ORDER.map(
+  return PLACE_ORDER.filter((l) => state.country === 'all' || l.country === state.country).map(
     (l) => `<button class="place${l.id === selected ? ' sel' : ''}" data-place="${l.id}">
-      <div class="place-thumb place-${l.scenery}"></div>
-      <b>${esc(l.name)}</b><span class="my">${esc(l.nameMy)}</span>
+      <div class="place-thumb place-${l.thumb ?? l.scenery}"></div>
+      <b>${esc(l.name)}</b><span class="local ${l.country}">${esc(l.nameLocal)}</span>
       <small>📍 ${esc(l.area)}</small>
       ${placeWeather(l)}
       ${l.id === EVENT?.place ? `<span class="diff-chip featured">${EVENT.icon} ${t('featured')}</span>` : ''}
@@ -343,7 +352,7 @@ function placePicker(): string {
   return modal({
     title: `📍 ${t('changePlace')}`,
     cls: 'place-modal',
-    body: `<div class="places">${placeCards(state.room.settings.location)}</div>`,
+    body: `${countryTabs()}<div class="places">${placeCards(state.room.settings.location)}</div>`,
     foot: `<button data-act="closeModal">${t('cancel')}</button><span class="foot-note">${t('changePlaceNote')}</span>`,
   });
 }
@@ -355,7 +364,7 @@ function renderPlace() {
     title: brand(),
     wide: true,
     cls: 'place-sheet',
-    body: `${installBar()}${eventBanner()}<h3 class="section-title">${t('pickPlace')}</h3><div class="places">${cards}</div><p class="osm-credit">${OSM_CREDIT}</p>`,
+    body: `${installBar()}${eventBanner()}<h3 class="section-title">${t('pickPlace')}</h3>${countryTabs()}<div class="places">${cards}</div><p class="osm-credit">${OSM_CREDIT}</p>`,
     foot: `<span class="foot-note">📍 <b>${esc(loc.name)}</b></span><button class="primary" data-act="toName">${t('next')} →</button>`,
   });
 }
@@ -890,6 +899,11 @@ screens.addEventListener('click', (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.act) return act(d.act);
+  if (d.country) {
+    state.country = d.country as Country | 'all';
+    localStorage.setItem('country', state.country);
+    return render();
+  }
   if (d.place && state.placePick) {
     net.send({ t: 'place', location: d.place });
     state.placePick = false;
