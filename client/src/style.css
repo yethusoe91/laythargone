@@ -3163,3 +3163,65 @@ ol.board .rank {
     padding-bottom: 8px;
   }
 }
+
+.tag .ht {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+}
+.tag .ht.up {
+  color: #c42a1f;
+}
+.tag .ht.down {
+  color: #1f8a3c;
+}
+.hud-touch.up {
+  background: linear-gradient(180deg, #2f9a4a, #1d6a31);
+}
+
+.hud-radar {
+  position: absolute;
+  top: calc(var(--edge) + 50px);
+  right: var(--edge);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+.hud-radar canvas {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--card-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.hud-radar small {
+  max-width: 120px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-roster {
+  top: calc(var(--edge) + 172px);
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+  .hud-radar {
+    top: calc(var(--edge) + 46px);
+  }
+  .hud-radar canvas {
+    width: 72px;
+    height: 72px;
+  }
+  .hud-roster {
+    top: calc(var(--edge) + 142px);
+  }
+}

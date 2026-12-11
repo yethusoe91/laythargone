@@ -6,6 +6,7 @@ import {
   newKite,
   pointsForStreak,
   resolveContacts,
+  heightSide,
   segmentDistance,
   stepKite,
   type SimPlayer,
@@ -85,6 +86,21 @@ describe('cutting', () => {
     let events: ReturnType<typeof resolveContacts> = [];
     for (let i = 0; i < 400 && events.length === 0; i++) events = resolveContacts([a, b], 0.05, fixed);
     expect(events[0]?.winner).toBe('a');
+  });
+
+  it('the higher kite wins an even fight', () => {
+    const [a, b] = crossingPair();
+    a.kite.pulling = b.kite.pulling = true;
+    a.anchor.y = 3.5;
+    expect(kitePosition(a.anchor, a.kite).y).toBeGreaterThan(kitePosition(b.anchor, b.kite).y + 2);
+    resolveContacts([a, b], 0.05, fixed);
+    expect(b.kite.wear).toBeGreaterThan(a.kite.wear);
+  });
+
+  it('height side ignores small gaps', () => {
+    expect(heightSide(30, 29)).toBeNull();
+    expect(heightSide(30, 20)).toBe('up');
+    expect(heightSide(20, 30)).toBe('down');
   });
 
   it('teammates never cut each other', () => {

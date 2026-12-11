@@ -131,6 +131,8 @@ const dict = {
   voiceOff: ['Leave voice', 'အသံစကားပြောမှ ထွက်မည်'],
   touching: ['Strings touching!', 'ကြိုးချင်း ထိနေပြီ!'],
   touchingSub: ['Keep pulling to cut!', 'ဆက်ဆွဲ၊ ဖြတ်လိုက်!'],
+  touchUp: ['You are on top. Pull to cut!', 'သင် အပေါ်ကပါ၊ ဆွဲပြီး ဖြတ်!'],
+  touchDown: ['You are under. Climb higher!', 'သင် အောက်ကျနေ၊ အမြင့်တက်!'],
   safeLine: ['Short line = safe. Let out to fight', 'ကြိုးတို = လုံခြုံ။ လွှတ်ပြီး တိုက်ပါ'],
   practice: ['Practice', 'လေ့ကျင့်ရန်'],
   practiceNote: ['Learn step by step with a target kite that stays still.', 'မလှုပ်တဲ့ ပစ်မှတ်စွန်နဲ့ တစ်ဆင့်ချင်း သင်ယူပါ။'],

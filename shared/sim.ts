@@ -255,6 +255,15 @@ export function attackPower(k: KiteState): number {
   return 0.3;
 }
 
+export const HEIGHT_EDGE = 1.15;
+export const HEIGHT_DEADBAND = 2;
+
+export function heightSide(myY: number, otherY: number): 'up' | 'down' | null {
+  if (myY > otherY + HEIGHT_DEADBAND) return 'up';
+  if (otherY > myY + HEIGHT_DEADBAND) return 'down';
+  return null;
+}
+
 export function resolveContacts(
   players: SimPlayer[],
   dt: number,
@@ -282,8 +291,9 @@ export function resolveContacts(
       const held = wasHooked.has(key);
       const near = hit.dist <= (held ? HOOK_RELEASE_DIST : CONTACT_DIST);
       if (!near && !crossesOnScreen(a, ka, b, kb, pa, pb, held ? VIEW_RELEASE : VIEW_CONTACT)) continue;
-      const atkA = attackPower(a.kite) * (0.85 + 0.3 * rng());
-      const atkB = attackPower(b.kite) * (0.85 + 0.3 * rng());
+      const side = heightSide(ka.y, kb.y);
+      const atkA = attackPower(a.kite) * (0.85 + 0.3 * rng()) * (side === 'up' ? HEIGHT_EDGE : 1);
+      const atkB = attackPower(b.kite) * (0.85 + 0.3 * rng()) * (side === 'down' ? HEIGHT_EDGE : 1);
       a.kite.wear += (dt * WEAR_RATE * atkB) / a.mult;
       b.kite.wear += (dt * WEAR_RATE * atkA) / b.mult;
       a.kite.lastAttacker = b.id;

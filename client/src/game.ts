@@ -6,8 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COLORS, findLocation, sanitizeKite, type KiteConfig, type LocationDef, type Team } from '../../shared/config.ts';
 import type { CutMsg, KiteSnap, LiveWeather, PlayerInfo, RoomInfo, Snapshot } from '../../shared/protocol.ts';
 import { weatherKind } from '../../shared/weather.ts';
-import { CAM_BACK, CAM_UP, SAFE_LINE, stringBow, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
-import { Hud } from './hud.ts';
+import { CAM_BACK, CAM_UP, SAFE_LINE, heightSide, stringBow, clamp, handPoint, kitePosition, stringPath, stringSag, newKite, stepKite, wrapAngle, type KiteState, type PlayerInput, type ReportedKite, type Vec3 } from '../../shared/sim.ts';
+import { Hud, type RadarDot } from './hud.ts';
 import { t, type Key } from './i18n.ts';
 import { chime, setScrape, snap, unlockSfx } from './sfx.ts';
 import { KITE_EXTENT, OUTLINES, RIBBONS, paintKite, ribbonColors, type RibbonSpec } from './kiteArt.ts';
@@ -46,6 +46,8 @@ interface KiteVisual {
   flyer: THREE.Group | null;
   tag: HTMLDivElement;
   tagBar: HTMLElement;
+  tagHt: HTMLElement | null;
+  side: 'up' | 'down' | null;
   falling: { start: number; pos: THREE.Vector3; vel: THREE.Vector3; spin: number } | null;
   pos: THREE.Vector3;
   heading: number;
@@ -512,6 +514,7 @@ export class Game {
   }
 
   private readonly tmpDir = new THREE.Vector3();
+  private radarRange = 40;
 
   private liveHere(): LiveWeather | null {
     return (this.loc && this.weather[this.loc.id]) || null;
@@ -763,7 +766,7 @@ export class Game {
     const tag = document.createElement('div');
     tag.className = `tag ${p.team}${mine ? ' me' : ''}${p.away ? ' away' : ''}`;
     tag.innerHTML = `<span><i style="background:${TEAM_COLORS[p.team]}"></i></span><div class="bar"><b></b></div>`;
-    if (!mine) tag.querySelector('span')!.append(p.name);
+    if (!mine) tag.querySelector('span')!.append(p.name, Object.assign(document.createElement('em'), { className: 'ht' }));
     this.tagLayer.append(tag);
     this.visuals.set(p.id, {
       info: p,
@@ -773,6 +776,8 @@ export class Game {
       flyer,
       tag,
       tagBar: tag.querySelector('.bar b')!,
+      tagHt: tag.querySelector('.ht'),
+      side: null,
       falling: null,
       pos: new THREE.Vector3(),
       heading: 0,
@@ -1089,13 +1094,50 @@ export class Game {
       if (visible) {
         tags.push({ v, x: ((screen.x + 1) / 2) * innerWidth, y: ((1 - screen.y) / 2) * innerHeight, depth: screen.z });
         v.tagBar.style.width = `${Math.max(0, 1 - st.wear) * 100}%`;
+        this.markHeight(v, meV);
       }
     }
     this.placeTags(tags);
     this.updatePointer(meV);
+    this.updateRadar(meV);
     this.updateCoach(now, dt);
 
     this.sendInput(now);
+  }
+
+  private markHeight(v: KiteVisual, meV: KiteVisual | undefined) {
+    if (!v.tagHt || !meV || v.info.team === meV.info.team) return;
+    const side = this.kiteState(this.me)?.alive ? heightSide(v.pos.y, meV.pos.y) : null;
+    if (side === v.side) return;
+    v.side = side;
+    v.tagHt.textContent = side === 'up' ? '▲' : side === 'down' ? '▼' : '';
+    v.tagHt.className = `ht${side ? ` ${side}` : ''}`;
+  }
+
+  private updateRadar(meV: KiteVisual | undefined) {
+    if (!meV || !this.playing) return;
+    const d = this.camera.getWorldDirection(this.tmpDir);
+    const yaw = Math.atan2(d.x, -d.z);
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const me = meV.info.anchor;
+    const pts: { x: number; y: number; v: KiteVisual }[] = [];
+    let far = 0;
+    for (const v of this.visuals.values()) {
+      if (!this.kiteState(v.info.id)?.alive) continue;
+      const dx = v.pos.x - me.x;
+      const dz = v.pos.z - me.z;
+      const x = dx * cos + dz * sin;
+      const y = dx * sin - dz * cos;
+      far = Math.max(far, Math.hypot(x, y));
+      pts.push({ x, y, v });
+    }
+    this.radarRange += (Math.max(25, far * 1.15) - this.radarRange) * 0.05;
+    const dots: RadarDot[] = pts.map(({ x, y, v }) => ({ x: x / this.radarRange, y: y / this.radarRange, team: v.info.team, mine: v.info.id === this.me }));
+    const touch = this.touchingNow ? this.lastSnap?.touch.find(([a, b]) => a === this.me || b === this.me) : undefined;
+    const foe = touch ? this.visuals.get(touch[0] === this.me ? touch[1] : touch[0]) : undefined;
+    this.hud.setTouchSide(foe ? heightSide(meV.pos.y, foe.pos.y) : null);
+    this.hud.radar(dots);
   }
 
   private updatePointer(meV: KiteVisual | undefined) {
@@ -1115,11 +1157,13 @@ export class Game {
     const behind = p.z > 1;
     let x = behind ? -p.x : p.x;
     let y = behind ? -p.y : p.y;
-    const label = `${best.info.name} · ${Math.round(bestD)} m`;
+    const side = heightSide(best.pos.y, meV.pos.y);
+    const mark = side === 'up' ? ' ▲' : side === 'down' ? ' ▼' : '';
+    const label = `${best.info.name} · ${Math.round(bestD)} m${mark}`;
     const toScreen = (nx: number, ny: number) => [((nx + 1) / 2) * innerWidth, ((1 - ny) / 2) * innerHeight];
     if (!behind && Math.abs(x) < 0.9 && Math.abs(y) < 0.85) {
       const [sx, sy] = toScreen(x, y);
-      return this.hud.pointer({ x: sx, y: sy, angle: 0, onScreen: true, label: `${Math.round(bestD)} m` });
+      return this.hud.pointer({ x: sx, y: sy, angle: 0, onScreen: true, label: `${Math.round(bestD)} m${mark}` });
     }
     if (Math.abs(x) + Math.abs(y) < 1e-3) y = -1;
     const m = Math.max(Math.abs(x) / 0.85, Math.abs(y) / 0.7);

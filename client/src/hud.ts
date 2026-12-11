@@ -1,4 +1,11 @@
 import { TEAM_COLORS, findLocation, type Team } from '../../shared/config.ts';
+
+export interface RadarDot {
+  x: number;
+  y: number;
+  team: Team;
+  mine: boolean;
+}
 import { weatherIcon } from '../../shared/weather.ts';
 import type { LiveWeather, RoomInfo, ScoreLine, Snapshot } from '../../shared/protocol.ts';
 import { t } from './i18n.ts';
@@ -25,6 +32,7 @@ export class Hud {
   private cheerTimer = 0;
   private feedItems: HTMLElement[] = [];
   private safeSeen = false;
+  private touchSide: 'up' | 'down' | null = null;
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -45,6 +53,7 @@ export class Hud {
     const helpSeen = Number(localStorage.getItem('hudHelpSeen')) || 0;
     if (helpSeen < HELP_MATCHES) localStorage.setItem('hudHelpSeen', String(helpSeen + 1));
     this.safeSeen = false;
+    this.touchSide = null;
     this.el.innerHTML = `
       <div class="hud-score" title="${esc(loc.name)} · ${t('firstTo', { n: room.settings.targetCuts })}">
         <div class="s-team blue" title="${t('blue')}"><b data-ref="blue">0</b><span class="s-pips" data-ref="bluePips"></span></div>
@@ -56,6 +65,7 @@ export class Hud {
       </div>
       ${document.fullscreenEnabled ? `<button class="hud-fs fs-toggle" data-ref="fs" aria-label="${t('fullscreen')}" title="${t('fullscreen')} (F)">${this.fsIcon()}</button>` : ''}
       <button class="hud-menu" data-ref="menu" aria-label="${t('menu')}">☰</button>
+      <div class="hud-radar" title="${esc(loc.name)}"><canvas data-ref="radar" width="96" height="96"></canvas><small>${esc(loc.name)}</small></div>
       <div class="hud-roster${room.settings.teamSize > 1 ? ' teams' : ''}" data-ref="board"></div>
       <div class="hud-feed" data-ref="feed"></div>
       <div class="hud-banner" data-ref="cheer"><div class="cheer-main"></div><div class="cheer-sub"></div></div>
@@ -66,7 +76,7 @@ export class Hud {
         <button class="hud-btn letout" data-ref="letout"><b class="my">လွှတ်</b>${label('လွှတ်', t('letOut'))}</button>
       </div>
       <div class="hud-safe" data-ref="safe">🛡 ${t('safeLine')}</div>
-      <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span>${t('touchingSub')}</span></div>
+      <div class="hud-touch" data-ref="touch"><b>✂ ${t('touching')}</b><span data-ref="touchSub">${t('touchingSub')}</span></div>
       <div class="hud-pointer" data-ref="pointer"><i class="arrow">➤</i><span data-ref="pointerLabel"></span></div>
       <div class="hud-coach" data-ref="coach" hidden><span class="coach-icon">💡</span><div data-ref="coachText"></div><small data-ref="coachStep"></small></div>
       ${helpSeen < HELP_MATCHES ? `<div class="hud-help" data-ref="help">${t('helpShort')}</div>` : ''}
@@ -185,6 +195,61 @@ export class Hud {
     this.safeSeen = true;
     el.classList.add('show');
     setTimeout(() => el.classList.remove('show'), 5000);
+  }
+
+  setTouchSide(side: 'up' | 'down' | null): void {
+    if (side === this.touchSide) return;
+    this.touchSide = side;
+    this.refs.touch?.classList.toggle('up', side === 'up');
+    this.refs.touch?.classList.toggle('down', side === 'down');
+    this.refs.touchSub?.replaceChildren(t(side === 'up' ? 'touchUp' : side === 'down' ? 'touchDown' : 'touchingSub'));
+  }
+
+  radar(dots: RadarDot[]): void {
+    const c = this.refs.radar as HTMLCanvasElement | undefined;
+    const g = c?.getContext('2d');
+    if (!c || !g) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const size = c.clientWidth || 96;
+    if (c.width !== Math.round(size * dpr)) c.width = c.height = Math.round(size * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const h = size / 2;
+    const r = h - 6;
+    g.clearRect(0, 0, size, size);
+    g.strokeStyle = 'rgba(255, 243, 223, 0.18)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(h, h, r / 2, 0, Math.PI * 2);
+    g.moveTo(h, h - r);
+    g.lineTo(h, h + r);
+    g.moveTo(h - r, h);
+    g.lineTo(h + r, h);
+    g.stroke();
+    g.fillStyle = 'rgba(255, 243, 223, 0.08)';
+    g.beginPath();
+    g.moveTo(h, h);
+    g.arc(h, h, r, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+    g.fill();
+    const sorted = [...dots].sort((a, b) => Number(a.mine) - Number(b.mine));
+    for (const d of sorted) {
+      const len = Math.hypot(d.x, d.y);
+      const k = len > 1 ? 1 / len : 1;
+      const x = h + d.x * k * r;
+      const y = h - d.y * k * r;
+      g.fillStyle = d.mine ? '#ffc83d' : TEAM_COLORS[d.team];
+      g.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      g.beginPath();
+      g.arc(x, y, d.mine ? 4.5 : 3.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = '#fff3df';
+    g.beginPath();
+    g.moveTo(h, h - 5);
+    g.lineTo(h + 4, h + 4);
+    g.lineTo(h - 4, h + 4);
+    g.closePath();
+    g.fill();
   }
 
   setTouching(on: boolean): void {
