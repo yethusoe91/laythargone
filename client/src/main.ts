@@ -1150,6 +1150,11 @@ let voiceKey = '';
 let voiceDismissed = '';
 const othersHuman = () => !!state.room?.players.some((p) => !p.bot && p.id !== state.me);
 
+addEventListener('pointerdown', (e) => {
+  const menu = voiceEl.querySelector<HTMLElement>('.voice-menu');
+  if (menu && !menu.hidden && !(e.target as HTMLElement).closest('.voice-menu, [data-v="more"]')) menu.hidden = true;
+});
+
 function autoVoice() {
   if (!state.room || !othersHuman() || voice.status !== 'off' || voiceDismissed === state.room.code) return;
   void voice.listen();
@@ -1192,6 +1197,7 @@ function renderVoice(force = false) {
   const names = [...voice.speaking].map((id) => state.room?.players.find((p) => p.id === id)?.name).filter(Boolean);
   const speakingEl = voiceEl.querySelector('.voice-speaking');
   if (speakingEl) speakingEl.textContent = names.length ? `🔊 ${names.join(', ')}` : '';
+  voiceEl.querySelector('.ptt')?.setAttribute('title', voice.micBlocked ? t('voiceBlocked') : !voice.hasMic ? t('voiceTapMic') : t('voiceHold'));
   screens.querySelectorAll<HTMLElement>('[data-pid]').forEach((li) => li.classList.toggle('talking', voice.speaking.has(li.dataset.pid!)));
   game.setSpeaking(voice.speaking);
 }
@@ -1206,14 +1212,16 @@ function voiceMarkup(): string {
       return `<div class="voice-card"><div class="voice-note">🎙 ${t('voiceStarting')}</div></div>`;
     case 'on':
       return `<div class="voice-card on">
-        <button class="ptt${voice.hasMic ? '' : ' no-mic'}" data-v="ptt" aria-label="${t('voiceHold')}">🎙</button>
+        <button class="ptt${voice.hasMic ? '' : ' no-mic'}" data-v="ptt" aria-label="${t('voiceHold')}" title="${t('voiceHold')}">🎙</button>
         <button class="spk" data-v="mute" aria-label="${t('voiceMute')}" title="${t('voiceMute')}">🔊</button>
-        <div class="voice-side">
+        <button class="vmore" data-v="more" aria-label="${t('settings')}" title="${t('settings')}">⋯</button>
+        <span class="voice-speaking"></span>
+        <div class="voice-menu" hidden>
+          <div class="voice-hint"><b></b></div>
           <div class="seg"><button data-v="team">📻 <span>${t('voiceTeam')}</span></button><button data-v="near">📍 <span>${t('voiceNear')}</span></button></div>
-          <button class="open-mic" data-v="open" title="${t('voiceOpen')}">📢 <span>${t('voiceOpen')}</span></button>
-          <div class="voice-hint"><b></b><span class="voice-speaking"></span></div>
+          <button class="open-mic" data-v="open">📢 <span>${t('voiceOpen')}</span></button>
+          <button class="voice-x" data-v="off">✕ <span>${t('voiceOff')}</span></button>
         </div>
-        <button class="voice-x" data-v="off" aria-label="${t('voiceOff')}" title="${t('voiceOff')}">✕</button>
       </div>`;
     default:
       return `<div class="voice-card"><button class="voice-join" data-v="join" title="${t('voiceJoin')}">🎙 <span class="vlabel">${t('voiceJoin')}</span></button>${voice.status === 'blocked' ? `<div class="voice-note">${t('voiceBlocked')}</div>` : ''}</div>`;
@@ -1229,6 +1237,10 @@ voiceEl.addEventListener('click', (e) => {
     voiceDismissed = state.room?.code ?? '';
     voice.disable();
   } else if (v === 'mute') voice.setMuted(!voice.muted);
+  else if (v === 'more') {
+    const menu = voiceEl.querySelector<HTMLElement>('.voice-menu');
+    if (menu) menu.hidden = !menu.hidden;
+  }
   else if (v === 'open') voice.setOpenMic(!voice.openMic);
   else if (v === 'team' || v === 'near') voice.setChannel(v);
 });

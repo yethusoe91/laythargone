@@ -60,10 +60,7 @@ export class Hud {
           <span data-ref="weather" title="${esc(loc.weather)}">☀ <b>${loc.tempC}°</b></span>
         </div>
       </div>
-      <div class="hud-steer">
-        <button data-ref="left" aria-label="left">◀</button>
-        <button data-ref="right" aria-label="right">▶</button>
-      </div>
+      <div class="hud-steer" data-ref="pad" aria-label="steer"><i class="pad-arc"></i><i class="pad-hint">◀ ▶</i><b class="pad-knob" data-ref="knob"></b></div>
       <div class="hud-actions">
         <button class="hud-btn pull" data-ref="pull"><b class="my">ဆွဲ</b><small>${t('pull')}</small></button>
         <button class="hud-btn letout" data-ref="letout"><b class="my">လွှတ်</b><small>${t('letOut')}</small></button>
@@ -87,8 +84,7 @@ export class Hud {
     if (matchMedia('(pointer: coarse) and (orientation: portrait)').matches) setTimeout(hideRotate, 8000);
     this.bindHold(this.refs.pull, (v) => (this.controls.pull = v));
     this.bindHold(this.refs.letout, (v) => (this.controls.letOut = v));
-    this.bindHold(this.refs.left, (v) => (this.controls.steer = v ? -1 : 0));
-    this.bindHold(this.refs.right, (v) => (this.controls.steer = v ? 1 : 0));
+    this.bindPad(this.refs.pad, this.refs.knob);
     this.refs.menu.onclick = () => this.onMenu?.();
     if (this.refs.fs) this.refs.fs.onclick = () => this.onFullscreen?.();
     setTimeout(() => this.refs.help?.classList.add('fade'), 8000);
@@ -234,6 +230,41 @@ export class Hud {
   setPressed(pull: boolean, letOut: boolean): void {
     this.refs.pull?.classList.toggle('active', pull);
     this.refs.letout?.classList.toggle('active', letOut);
+  }
+
+  private bindPad(pad: HTMLElement | undefined, knob: HTMLElement | undefined): void {
+    if (!pad || !knob) return;
+    const move = (e: PointerEvent) => {
+      const r = pad.getBoundingClientRect();
+      const radius = r.width / 2;
+      const dx = e.clientX - (r.left + radius);
+      const dy = e.clientY - (r.top + radius);
+      const d = Math.hypot(dx, dy);
+      const reach = radius - knob.offsetWidth / 2;
+      const k = d > reach ? reach / d : 1;
+      knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+      const steer = d < radius * 0.2 ? 0 : Math.max(-1, Math.min(1, Math.atan2(dx, -dy) / (Math.PI / 2)));
+      this.controls.steer = Math.round(steer * 10) / 10;
+      pad.classList.toggle('on', this.controls.steer !== 0);
+    };
+    const end = () => {
+      this.controls.steer = 0;
+      knob.style.transform = '';
+      pad.classList.remove('on', 'held');
+    };
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      pad.setPointerCapture(e.pointerId);
+      pad.classList.add('held');
+      move(e);
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (pad.hasPointerCapture(e.pointerId)) move(e);
+    });
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+    pad.addEventListener('lostpointercapture', end);
+    pad.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   private bindHold(btn: HTMLElement, set: (v: boolean) => void): void {

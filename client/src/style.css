@@ -1007,20 +1007,63 @@ input[type='range'] {
 }
 
 .hud-steer {
+  --pad: 128px;
   position: absolute;
   left: var(--edge);
   bottom: var(--edge);
   display: none;
-  gap: 10px;
-}
-.hud-steer button {
-  width: 68px;
-  height: 68px;
-  border-radius: 14px;
-  background: rgba(43, 19, 14, 0.7) !important;
+  width: var(--pad);
+  height: var(--pad);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(43, 19, 14, 0.35) 0 30%, rgba(43, 19, 14, 0.6) 31%);
   border: 1px solid var(--card-border);
-  font-size: 22px;
+  pointer-events: auto;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hud-steer .pad-arc {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: conic-gradient(from -90deg, rgba(255, 200, 61, 0.28) 0 180deg, transparent 180deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 62%, #000 63%);
+  mask: radial-gradient(circle, transparent 0 62%, #000 63%);
+  opacity: 0.7;
+}
+.hud-steer .pad-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 18px);
+  text-align: center;
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 18px;
+  text-indent: 18px;
+  color: var(--muted);
+  opacity: 0.6;
+}
+.hud-steer .pad-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3df, #e8b04b 70%);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease-out;
+}
+.hud-steer.held .pad-knob {
+  transition: none;
+}
+.hud-steer.held .pad-hint {
+  opacity: 0;
+}
+.hud-steer.on {
+  border-color: var(--gold);
 }
 
 .hud-help {
@@ -1452,11 +1495,76 @@ input[type='range'] {
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.voice-side {
+.voice-card.on {
+  position: relative;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 26px;
+}
+.voice-card.on .ptt {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 17px;
+}
+.voice-card.on .spk {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+}
+.vmore {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  background: transparent !important;
+  color: var(--muted);
+}
+.voice-card.on .voice-speaking {
+  max-width: 140px;
+  padding-right: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.voice-card.on .voice-speaking:empty {
+  display: none;
+}
+.voice-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+  gap: 6px;
+  min-width: 200px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(43, 19, 14, 0.96);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.voice-menu[hidden] {
+  display: none;
+}
+.voice-slot .voice-menu,
+#voice:not(.top) .voice-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.in-game #voice .voice-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.voice-menu .open-mic,
+.voice-menu .voice-x {
+  align-self: stretch;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 8px;
 }
 .seg {
   display: flex;
@@ -1491,9 +1599,6 @@ input[type='range'] {
   text-overflow: ellipsis;
 }
 .voice-x {
-  align-self: center;
-  padding: 2px 6px;
-  font-size: 12px;
   background: transparent;
   color: var(--muted);
 }
@@ -1663,9 +1768,8 @@ input[type='range'] {
   .g-row {
     margin-top: 4px;
   }
-  .hud-steer button {
-    width: 56px;
-    height: 56px;
+  .hud-steer {
+    --pad: 112px;
   }
   .hud-actions {
     right: 12px;
@@ -1700,11 +1804,6 @@ input[type='range'] {
     width: 40px;
     height: 40px;
     font-size: 16px;
-  }
-  .in-game .seg span,
-  .in-game .open-mic span,
-  .in-game .voice-hint b {
-    display: none;
   }
 }
 
@@ -2422,13 +2521,8 @@ details.help-list summary {
 }
 
 @media (pointer: coarse) {
-  .in-game .voice-card .voice-side,
-  .in-game .voice-card .voice-x {
+  .in-game .voice-card.on .voice-speaking {
     display: none;
-  }
-  .in-game .voice-card {
-    padding: 4px;
-    flex-direction: column;
   }
 }
 @media (max-width: 600px) {
@@ -2676,15 +2770,9 @@ details.help-list summary {
 
 @media (pointer: coarse) and (min-width: 700px) and (min-height: 680px) {
   .hud-steer {
+    --pad: 150px;
     left: calc(var(--edge) + 8px);
     bottom: 30%;
-    gap: 14px;
-  }
-  .hud-steer button {
-    width: 96px;
-    height: 96px;
-    border-radius: 20px;
-    font-size: 30px;
   }
   .hud-actions {
     right: calc(var(--edge) + 8px);
