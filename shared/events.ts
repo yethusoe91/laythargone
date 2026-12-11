@@ -47,6 +47,24 @@ export const EVENTS: FestivalEvent[] = [
     pattern: 'balloon',
     icon: '🎈',
   },
+  {
+    id: 'pattayakites',
+    name: { en: 'Pattaya Kite on the Beach', my: 'ပတ္တယား ကမ်းခြေ စွန်ပွဲ', th: 'งานว่าวริมหาดพัทยา' },
+    start: '02-25',
+    end: '03-01',
+    place: 'pattaya',
+    pattern: 'chula',
+    icon: '🪁',
+  },
+  {
+    id: 'chaamkites',
+    name: { en: 'Cha-am International Kite Festival', my: 'ချာအမ် နိုင်ငံတကာ စွန်ပွဲ', th: 'เทศกาลว่าวนานาชาติชะอำ' },
+    start: '03-20',
+    end: '03-23',
+    place: 'chaam',
+    pattern: 'chula',
+    icon: '🪁',
+  },
 ];
 
 function inRange(e: FestivalEvent, d: Date): boolean {
@@ -60,4 +78,4 @@ export function activeEvent(d = new Date()): FestivalEvent | null {
   return EVENTS.find((e) => inRange(e, d)) ?? null;
 }
 
-export const FESTIVAL_PATTERNS: KitePattern[] = EVENTS.map((e) => e.pattern);
+export const FESTIVAL_PATTERNS: KitePattern[] = [...new Set(EVENTS.map((e) => e.pattern))];

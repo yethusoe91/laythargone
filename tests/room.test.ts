@@ -52,6 +52,19 @@ describe('Room', () => {
     expect(names.some((n) => ['Somchai', 'Nok', 'Ploy', 'Beam', 'Kanya', 'Arthit', 'Mali', 'Tong', 'Fah', 'Chai', 'Pim', 'Nong', 'Ton'].includes(n))).toBe(true);
   });
 
+  it('moving to a Thai place after a match renames the bots', () => {
+    const { room } = makeRoom(3, true);
+    room.addHuman('a', 'Aye', DEFAULT_KITE);
+    room.start('a');
+    const bots = () => [...room.players.values()].filter((p) => p.bot).map((p) => p.name);
+    expect(bots().length).toBe(5);
+    (room as unknown as { phase: string }).phase = 'ended';
+    room.setPlace('a', 'chiangmai');
+    expect(bots().length).toBe(5);
+    expect(new Set(bots()).size).toBe(5);
+    expect(bots().every((n) => ['Somchai', 'Nok', 'Ploy', 'Beam', 'Kanya', 'Arthit', 'Mali', 'Tong', 'Fah', 'Chai', 'Pim', 'Nong', 'Ton'].includes(n))).toBe(true);
+  });
+
   it('bots default to off', () => {
     expect(sanitizeSettings({}).bots).toBe(false);
   });

@@ -3,7 +3,7 @@ export type KiteShape = 'fighter' | 'hexagon' | 'diamond' | 'butterfly' | 'bird'
 export type KitePattern =
   | 'quarters' | 'cross' | 'moon' | 'face' | 'rays' | 'stripes' | 'spots' | 'solid'
   | 'checker' | 'zigzag' | 'peacock' | 'sun' | 'stars' | 'waves' | 'halves' | 'sash'
-  | 'fireworks' | 'water' | 'lantern' | 'balloon';
+  | 'fireworks' | 'water' | 'lantern' | 'balloon' | 'chula';
 export type Scenery = 'park' | 'jetty' | 'moat' | 'bagan' | 'inle' | 'station' | 'kandawgyi' | 'ubein' | 'beach' | 'karst' | 'kohdoot' | 'thanlwin' | 'cove' | 'snow' | 'balloons';
 
 export interface KiteConfig {
@@ -27,6 +27,7 @@ export interface LocationDef {
   nameLocal: string;
   country: Country;
   area: string;
+  areaLocal: string;
   city: string;
   lat: number;
   lng: number;
@@ -50,6 +51,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ပြည်သူ့ရင်ပြင်',
     country: 'mm',
     area: "People's Square, Yangon",
+    areaLocal: 'ပြည်သူ့ရင်ပြင်၊ ရန်ကုန်',
     city: 'Yangon',
     lat: 16.7979,
     lng: 96.1497,
@@ -70,6 +72,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ဗိုလ်တထောင် ကမ်းနား',
     country: 'mm',
     area: 'Botahtaung riverside, Yangon',
+    areaLocal: 'ဗိုလ်တထောင် ကမ်းနား၊ ရန်ကုန်',
     city: 'Yangon',
     lat: 16.7697,
     lng: 96.1716,
@@ -90,6 +93,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'မန္တလေး ကျုံးဘေး',
     country: 'mm',
     area: 'Palace moat, Mandalay',
+    areaLocal: 'နန်းတော် ကျုံး၊ မန္တလေး',
     city: 'Mandalay',
     lat: 21.9925,
     lng: 96.096,
@@ -110,6 +114,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ပုဂံ',
     country: 'mm',
     area: 'Old Bagan temples',
+    areaLocal: 'ပုဂံ ဘုရားများ',
     city: 'Bagan',
     lat: 21.1717,
     lng: 94.8585,
@@ -130,6 +135,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'အင်းလေးကန်',
     country: 'mm',
     area: 'Inle Lake, Shan State',
+    areaLocal: 'အင်းလေးကန်၊ ရှမ်းပြည်နယ်',
     city: 'Inle',
     lat: 20.55,
     lng: 96.92,
@@ -150,6 +156,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ကြည့်မြင်တိုင် ဘူတာ',
     country: 'mm',
     area: 'Circular railway, Yangon',
+    areaLocal: 'မြို့ပတ်ရထား၊ ရန်ကုန်',
     city: 'Yangon',
     lat: 16.8138,
     lng: 96.1254,
@@ -170,6 +177,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ကန်တော်ကြီး',
     country: 'mm',
     area: 'Shwedagon view, Yangon',
+    areaLocal: 'ရွှေတိဂုံ မြင်ကွင်း၊ ရန်ကုန်',
     city: 'Yangon',
     lat: 16.79,
     lng: 96.16,
@@ -190,6 +198,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ဦးပိန်တံတား',
     country: 'mm',
     area: 'Taungthaman Lake, Amarapura',
+    areaLocal: 'တောင်သမန်အင်း၊ အမရပူရ',
     city: 'Amarapura',
     lat: 21.892,
     lng: 96.059,
@@ -210,6 +219,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ငပလီ ကမ်းခြေ',
     country: 'mm',
     area: 'Thandwe, Rakhine',
+    areaLocal: 'သံတွဲ၊ ရခိုင်ပြည်နယ်',
     city: 'Ngapali',
     lat: 18.411,
     lng: 94.312,
@@ -230,6 +240,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ဘားအံ လယ်ကွင်း',
     country: 'mm',
     area: 'Mount Zwegabin, Kayin',
+    areaLocal: 'ဇွဲကပင်တောင်၊ ကရင်ပြည်နယ်',
     city: 'Hpa-An',
     lat: 16.889,
     lng: 97.634,
@@ -250,6 +261,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ကော့ဒွတ် ကမ်းခြေ',
     country: 'mm',
     area: 'Ye Township, Mon State',
+    areaLocal: 'ရေးမြို့နယ်၊ မွန်ပြည်နယ်',
     city: 'Ye',
     lat: 15.5161,
     lng: 97.7825,
@@ -270,6 +282,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'မော်လမြိုင် ကမ်းနား',
     country: 'mm',
     area: 'Thanlwin riverside, Mon State',
+    areaLocal: 'သံလွင် ကမ်းနား၊ မွန်ပြည်နယ်',
     city: 'Mawlamyine',
     lat: 16.4905,
     lng: 97.6283,
@@ -290,6 +303,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'မောင်းမကန် ကမ်းခြေ',
     country: 'mm',
     area: 'Dawei, Tanintharyi',
+    areaLocal: 'ထားဝယ်၊ တနင်္သာရီ',
     city: 'Dawei',
     lat: 14.1517,
     lng: 98.0947,
@@ -310,6 +324,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ပူတာအို',
     country: 'mm',
     area: 'Snow peaks, Kachin State',
+    areaLocal: 'နှင်းတောင်များ၊ ကချင်ပြည်နယ်',
     city: 'Putao',
     lat: 27.3292,
     lng: 97.4264,
@@ -330,6 +345,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'တောင်ကြီး',
     country: 'mm',
     area: 'Fire balloon hills, Shan State',
+    areaLocal: 'မီးပုံးပျံ တောင်တန်း၊ ရှမ်းပြည်နယ်',
     city: 'Taunggyi',
     lat: 20.7892,
     lng: 97.0378,
@@ -350,6 +366,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'สนามหลวง',
     country: 'th',
     area: 'Royal field by the Grand Palace, Bangkok',
+    areaLocal: 'ท้องสนามหลวง ข้างพระบรมมหาราชวัง กรุงเทพฯ',
     city: 'Bangkok',
     lat: 13.7552,
     lng: 100.4931,
@@ -371,6 +388,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'หาดพัทยา',
     country: 'th',
     area: 'Kite on the Beach, Chonburi',
+    areaLocal: 'งานว่าวริมหาด ชลบุรี',
     city: 'Pattaya',
     lat: 12.93484,
     lng: 100.88126,
@@ -392,6 +410,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'หาดชะอำ',
     country: 'th',
     area: 'International kite festival, Phetchaburi',
+    areaLocal: 'เทศกาลว่าวนานาชาติ เพชรบุรี',
     city: 'Cha-am',
     lat: 12.7976,
     lng: 99.985,
@@ -413,6 +432,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'เมืองเก่าสุโขทัย',
     country: 'th',
     area: 'Historical Park, Sukhothai',
+    areaLocal: 'อุทยานประวัติศาสตร์สุโขทัย',
     city: 'Sukhothai',
     lat: 17.0172,
     lng: 99.7062,
@@ -434,6 +454,7 @@ export const LOCATIONS: LocationDef[] = [
     nameLocal: 'ประตูท่าแพ',
     country: 'th',
     area: 'Old city & Doi Suthep, Chiang Mai',
+    areaLocal: 'เมืองเก่าและดอยสุเทพ เชียงใหม่',
     city: 'Chiang Mai',
     lat: 18.7877,
     lng: 98.9942,
@@ -452,7 +473,7 @@ export const LOCATIONS: LocationDef[] = [
 ];
 
 export const SHAPES: KiteShape[] = ['fighter', 'hexagon', 'diamond', 'butterfly', 'bird', 'delta', 'star', 'heart', 'fish', 'crescent', 'rokkaku', 'lotus'];
-export const PATTERNS: KitePattern[] = ['quarters', 'cross', 'moon', 'face', 'rays', 'stripes', 'spots', 'solid', 'checker', 'zigzag', 'peacock', 'sun', 'stars', 'waves', 'halves', 'sash', 'fireworks', 'water', 'lantern', 'balloon'];
+export const PATTERNS: KitePattern[] = ['quarters', 'cross', 'moon', 'face', 'rays', 'stripes', 'spots', 'solid', 'checker', 'zigzag', 'peacock', 'sun', 'stars', 'waves', 'halves', 'sash', 'fireworks', 'water', 'lantern', 'balloon', 'chula'];
 export const PALETTE = [
   '#ff4f9a', '#1b1b1b', '#f7f4ec', '#0f9d58', '#6a2fc0', '#ffd400',
   '#1565ff', '#ff3d2e', '#ff8a1f', '#25b7d3', '#8bc34a', '#8a5a2b',

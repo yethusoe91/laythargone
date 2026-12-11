@@ -54,6 +54,8 @@ const voice = new Voice(net, {
   },
 });
 
+const inTab = (l: LocationDef) => state.country === 'all' || l.country === state.country;
+
 function savedCountry(): Country | 'all' {
   const saved = localStorage.getItem('country');
   if (saved === 'all' || COUNTRIES.some((c) => c.id === saved)) return saved as Country | 'all';
@@ -330,8 +332,10 @@ const eventName = (e: FestivalEvent) => e.name[getLang()];
 function eventBanner(): string {
   if (!EVENT) return '';
   const place = findLocation(EVENT.place);
-  return `<div class="event-banner"><span class="ev-icon">${EVENT.icon}</span><div><b>${esc(eventName(EVENT))}</b><small>${t('eventUnlocked', { pattern: PATTERN_NAMES[EVENT.pattern] })} · ${t('eventFeatured', { place: place.name })}</small></div></div>`;
+  return `<div class="event-banner"><span class="ev-icon">${EVENT.icon}</span><div><b>${esc(eventName(EVENT))}</b><small>${t('eventUnlocked', { pattern: PATTERN_NAMES[EVENT.pattern] })} · ${t('eventFeatured', { place: state.step === 'place' ? `<button class="link-btn" data-place="${place.id}">${esc(place.name)}</button>` : esc(place.name) })}</small></div></div>`;
 }
+
+if (!inTab(findLocation(state.locationId))) state.country = 'all';
 
 const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5).sort((a, b) => Number(b.id === EVENT?.place) - Number(a.id === EVENT?.place));
 
@@ -341,12 +345,15 @@ function countryTabs(): string {
   return `<div class="chips country-tabs">${tab('all', `🌏 ${t('allCountries')}`)}${COUNTRIES.map((c) => tab(c.id, `${c.flag} ${esc(local(c))}`)).join('')}</div>`;
 }
 
-function placeCards(selected: string) {
-  return PLACE_ORDER.filter((l) => state.country === 'all' || l.country === state.country).map(
+
+const areaText = (l: LocationDef) => ((getLang() === 'th' && l.country === 'th') || (getLang() === 'my' && l.country === 'mm') ? l.areaLocal : l.area);
+
+function placeCards(selected: string, pinSelected = false) {
+  return PLACE_ORDER.filter((l) => inTab(l) || (pinSelected && l.id === selected)).map(
     (l) => `<button class="place${l.id === selected ? ' sel' : ''}" data-place="${l.id}">
       <div class="place-thumb place-${l.thumb ?? l.scenery}"></div>
       <b>${esc(l.name)}</b><span class="local ${l.country}">${esc(l.nameLocal)}</span>
-      <small>📍 ${esc(l.area)}</small>
+      <small>📍 ${esc(areaText(l))}</small>
       ${placeWeather(l)}
       ${l.id === EVENT?.place ? `<span class="diff-chip featured">${EVENT.icon} ${t('featured')}</span>` : ''}
     </button>`,
@@ -358,7 +365,7 @@ function placePicker(): string {
   return modal({
     title: `📍 ${t('changePlace')}`,
     cls: 'place-modal',
-    body: `${countryTabs()}<div class="places">${placeCards(state.room.settings.location)}</div>`,
+    body: `${countryTabs()}<div class="places">${placeCards(state.room.settings.location, true)}</div>`,
     foot: `<button data-act="closeModal">${t('cancel')}</button><span class="foot-note">${t('changePlaceNote')}</span>`,
   });
 }
@@ -391,7 +398,7 @@ function swatches(which: 'primary' | 'secondary' | 'accent') {
 const KITE_TABS = ['shape', 'pattern', 'colours', 'string'] as const;
 type KiteTab = (typeof KITE_TABS)[number];
 
-const PATTERN_NAMES: Record<string, string> = { quarters: 'Four blocks', cross: 'Cross', moon: 'Moon & drop', face: 'Face', rays: 'Rays', stripes: 'Stripes', spots: 'Spots', solid: 'Plain', checker: 'Checker', zigzag: 'Zigzag', peacock: 'Peacock', sun: 'Sun', stars: 'Stars', waves: 'Waves', halves: 'Halves', sash: 'Sash', fireworks: 'Fireworks', water: 'Thingyan water', lantern: 'Lanterns', balloon: 'Fire balloons' };
+const PATTERN_NAMES: Record<string, string> = { quarters: 'Four blocks', cross: 'Cross', moon: 'Moon & drop', face: 'Face', rays: 'Rays', stripes: 'Stripes', spots: 'Spots', solid: 'Plain', checker: 'Checker', zigzag: 'Zigzag', peacock: 'Peacock', sun: 'Sun', stars: 'Stars', waves: 'Waves', halves: 'Halves', sash: 'Sash', fireworks: 'Fireworks', water: 'Thingyan water', lantern: 'Lanterns', balloon: 'Fire balloons', chula: 'Chula star' };
 
 function patternChip(p: string, sel: boolean): string {
   const fest = EVENTS.find((e) => e.pattern === p);
@@ -511,7 +518,8 @@ function leaderboardModal(): string {
   if (!boardOpen) return '';
   const place = findLocation(board?.place ?? state.locationId);
   const rows = board && board.place === place.id ? (board.top.length ? board.top.map((r, i) => `<li><span class="rank">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span><span class="nm">${esc(r.name)}</span><b>✂ ${r.cuts}</b></li>`).join('') : `<li class="empty">${t('boardEmpty')}</li>`) : `<li class="empty">…</li>`;
-  const picker = `<select id="boardPlace">${LOCATIONS.map((l) => `<option value="${l.id}"${l.id === place.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
+  const option = (l: LocationDef) => `<option value="${l.id}"${l.id === place.id ? ' selected' : ''}>${esc(l.name)}</option>`;
+  const picker = `<select id="boardPlace">${COUNTRIES.map((c) => `<optgroup label="${c.flag} ${esc(c.name)}">${LOCATIONS.filter((l) => l.country === c.id).map(option).join('')}</optgroup>`).join('')}</select>`;
   return modal({ title: `🏆 ${t('leaderboard')}`, cls: 'board-modal', body: `<p class="note">${t('boardNote')}</p>${picker}<ol class="board">${rows}</ol>`, foot: `<span class="foot-note">${board?.week ?? ''}</span><button class="primary" data-act="closeModal">${t('gotIt')}</button>` });
 }
 
@@ -908,6 +916,11 @@ screens.addEventListener('click', (e) => {
   if (d.country && (d.country === 'all' || COUNTRIES.some((c) => c.id === d.country))) {
     state.country = d.country as Country | 'all';
     localStorage.setItem('country', state.country);
+    const first = PLACE_ORDER.find(inTab);
+    if (!state.placePick && first && !inTab(findLocation(state.locationId))) {
+      state.locationId = first.id;
+      game.setLocation(first, []);
+    }
     return render();
   }
   if (d.place && state.placePick) {
@@ -916,6 +929,11 @@ screens.addEventListener('click', (e) => {
     return render();
   }
   if (d.place) {
+    const picked = findLocation(d.place);
+    if (!inTab(picked)) {
+      state.country = picked.country;
+      localStorage.setItem('country', state.country);
+    }
     state.locationId = d.place;
     game.setLocation(findLocation(d.place), []);
     return render();

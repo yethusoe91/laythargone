@@ -335,6 +335,23 @@ function paintPattern(ctx: CanvasRenderingContext2D, k: KiteConfig) {
       }
       break;
     }
+    case 'chula': {
+      ctx.fillStyle = '#b3122e';
+      ctx.fillRect(-E, -E, 2 * E, 2 * E);
+      for (const [r, c] of [[0.62, '#f5f1e6'], [0.5, '#1f3f9e'], [0.36, '#f5f1e6']] as [number, string][]) {
+        poly(
+          ctx,
+          c,
+          Array.from({ length: 16 }, (_, i) => {
+            const a = Math.PI / 2 + (i * Math.PI) / 8;
+            const rr = i % 2 ? r * 0.55 : r;
+            return [Math.cos(a) * rr, Math.sin(a) * rr] as Pt;
+          }),
+        );
+      }
+      circle(ctx, '#e8b04b', 0, 0, 0.12);
+      break;
+    }
     case 'balloon': {
       ctx.fillStyle = '#1f2a66';
       ctx.fillRect(-E, -E, 2 * E, 2 * E);

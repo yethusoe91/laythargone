@@ -229,8 +229,10 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
       case 'quick': {
         leave(id);
         const location = findLocation(String(msg.location ?? '')).id;
+        const country = findLocation(location).country;
+        const near = (r: Room) => (r.settings.location === location ? 2 : findLocation(r.settings.location).country === country ? 1 : 0);
         const open = [...rooms.values()].filter((r) => r.settings.quick && r.phase !== 'ended' && r.humans.length < r.settings.teamSize * 2);
-        open.sort((a, b) => Number(b.settings.location === location) - Number(a.settings.location === location) || b.humans.length - a.humans.length);
+        open.sort((a, b) => near(b) - near(a) || b.humans.length - a.humans.length);
         let target = open[0];
         if (!target) {
           let code = makeCode();

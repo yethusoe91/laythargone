@@ -187,6 +187,7 @@ export class Room {
     const loc = LOCATIONS.find((l) => l.id === location);
     if (!loc || loc.id === this.settings.location) return;
     this.settings = { ...this.settings, location: loc.id };
+    this.renameBots();
     this.layout();
   }
 
@@ -464,11 +465,28 @@ export class Room {
     };
   }
 
+  private botNames(): string[] {
+    return findLocation(this.settings.location).country === 'th' ? THAI_BOT_NAMES : BOT_NAMES;
+  }
+
+  private renameBots(): void {
+    const names = this.botNames();
+    const used = new Set([...this.players.values()].map((p) => p.name));
+    for (const p of this.players.values()) {
+      if (!p.bot || names.includes(p.name)) continue;
+      const free = names.filter((n) => !used.has(n));
+      if (!free.length) continue;
+      used.delete(p.name);
+      p.name = free[Math.floor(this.rng() * free.length)];
+      used.add(p.name);
+    }
+    this.dirty = true;
+  }
+
   private addBot(team: Team): void {
     const used = new Set([...this.players.values()].map((p) => p.name));
     const pick = <T>(arr: T[]) => arr[Math.floor(this.rng() * arr.length)];
-    const names = findLocation(this.settings.location).country === 'th' ? THAI_BOT_NAMES : BOT_NAMES;
-    const free = names.filter((n) => !used.has(n));
+    const free = this.botNames().filter((n) => !used.has(n));
     const name = free.length ? pick(free) : `Bot ${this.seq}`;
     const shape = pick(SHAPES);
     const festival = activeEvent()?.pattern;
