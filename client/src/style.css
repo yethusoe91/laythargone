@@ -2500,15 +2500,6 @@ details.help-list summary {
   border-radius: 999px;
 }
 
-.play-hint {
-  margin: 0 0 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: rgba(232, 176, 75, 0.14);
-  border: 1px dashed var(--card-border);
-  color: var(--text);
-  font-weight: 600;
-}
 .modes.suggest .mode[data-mode='practice'] {
   border-color: var(--gold);
   box-shadow: 0 0 0 3px rgba(232, 176, 75, 0.25);
@@ -2876,11 +2867,6 @@ ol.board .rank {
     font-size: 11px;
     margin-left: 6px;
   }
-  .play-hint {
-    padding: 4px 10px;
-    margin-bottom: 6px;
-    font-size: 12px;
-  }
   .profile-strip {
     padding: 4px 10px;
     margin-bottom: 6px;
@@ -2985,7 +2971,7 @@ ol.board .rank {
 .s-info {
   display: flex;
   gap: 8px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .s-wind {
@@ -3087,6 +3073,9 @@ ol.board .rank {
   .s-mid {
     min-width: 60px;
   }
+  .s-info {
+    font-size: 10px;
+  }
   .hud-feed {
     top: calc(var(--edge) + 46px);
   }
@@ -3135,4 +3124,42 @@ ol.board .rank {
   background: #1877f2;
   border-color: #1877f2;
   color: #fff;
+}
+
+.room-tools > [hidden] {
+  display: none;
+}
+.nw {
+  white-space: nowrap;
+}
+.profile-strip .strip-hint {
+  color: var(--gold);
+}
+.panel-body.more {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+@media (max-width: 600px) {
+  .share #share {
+    display: none;
+  }
+  .share button {
+    flex: 1;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .place-sheet .section-title {
+    display: none;
+  }
+  .place-sheet .place .local + small,
+  .place-sheet .place .diff-chip {
+    display: none;
+  }
+  .place-sheet .place .place-thumb {
+    height: 44px;
+    margin-bottom: 4px;
+  }
+  .place-sheet .place {
+    padding-bottom: 8px;
+  }
 }

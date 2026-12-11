@@ -343,9 +343,10 @@ const PLACE_ORDER = [...LOCATIONS].sort(() => Math.random() - 0.5).sort((a, b) =
 
 function countryTabs(): string {
   const tab = (id: string, label: string) => `<button class="chip${state.country === id ? ' sel' : ''}" data-country="${id}">${label}</button>`;
-  const local = (c: (typeof COUNTRIES)[number]) => (getLang() === 'en' ? c.name : `${c.name} · ${c.nameLocal}`);
-  return `<div class="chips country-tabs">${tab('all', `🌏 ${t('allCountries')}`)}${COUNTRIES.map((c) => tab(c.id, `${c.flag} ${esc(local(c))}`)).join('')}</div>`;
+  return `<div class="chips country-tabs">${tab('all', `🌏 ${t('allCountries')}`)}${COUNTRIES.map((c) => tab(c.id, `${c.flag} ${countryName(c.id)}`)).join('')}</div>`;
 }
+
+const countryName = (id: Country) => t(id === 'mm' ? 'countryMm' : 'countryTh');
 
 
 const areaText = (l: LocationDef) => ((getLang() === 'th' && l.country === 'th') || (getLang() === 'my' && l.country === 'mm') ? l.areaLocal : l.area);
@@ -512,7 +513,8 @@ function renderMode(): string {
 
 function profileStrip(): string {
   const p = profile;
-  const stats = p && p.matches + p.cuts > 0 ? `<span>✂ <b>${p.cuts}</b> ${t('cuts')}</span><span>🏆 <b>${p.wins}</b> ${t('wins')}</span><span>🔥 <b>${p.best}</b> ${t('bestStreak')}</span>` : `<span>${t('noStatsYet')}</span>`;
+  const fresh = !localStorage.getItem('practiced');
+  const stats = p && p.matches + p.cuts > 0 ? `<span>✂ <b>${p.cuts}</b> ${t('cuts')}</span><span>🏆 <b>${p.wins}</b> ${t('wins')}</span><span>🔥 <b>${p.best}</b> ${t('bestStreak')}</span>` : `<span class="strip-hint">${fresh ? `💡 ${t('playHint')}` : t('noStatsYet')}</span>`;
   return `<div class="profile-strip"><span class="who">🪁 <b>${esc(state.name)}</b></span>${stats}<button class="link-btn" data-act="leaderboard">🏆 ${t('leaderboard')}</button></div>`;
 }
 
@@ -521,20 +523,35 @@ function leaderboardModal(): string {
   const place = findLocation(board?.place ?? state.locationId);
   const rows = board && board.place === place.id ? (board.top.length ? board.top.map((r, i) => `<li><span class="rank">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span><span class="nm">${esc(r.name)}</span><b>✂ ${r.cuts}</b></li>`).join('') : `<li class="empty">${t('boardEmpty')}</li>`) : `<li class="empty">…</li>`;
   const option = (l: LocationDef) => `<option value="${l.id}"${l.id === place.id ? ' selected' : ''}>${esc(l.name)}</option>`;
-  const picker = `<select id="boardPlace">${COUNTRIES.map((c) => `<optgroup label="${c.flag} ${esc(c.name)}">${LOCATIONS.filter((l) => l.country === c.id).map(option).join('')}</optgroup>`).join('')}</select>`;
-  return modal({ title: `🏆 ${t('leaderboard')}`, cls: 'board-modal', body: `<p class="note">${t('boardNote')}</p>${picker}<ol class="board">${rows}</ol>`, foot: `<span class="foot-note">${board?.week ?? ''}</span><button class="primary" data-act="closeModal">${t('gotIt')}</button>` });
+  const picker = `<select id="boardPlace">${COUNTRIES.map((c) => `<optgroup label="${c.flag} ${countryName(c.id)}">${LOCATIONS.filter((l) => l.country === c.id).map(option).join('')}</optgroup>`).join('')}</select>`;
+  return modal({ title: `🏆 ${t('leaderboard')}`, cls: 'board-modal', body: `<p class="note">${t('boardNote')}</p>${picker}<ol class="board">${rows}</ol>`, foot: `<span class="foot-note">${board ? weekLabel(board.week) : ''}</span><button class="primary" data-act="closeModal">${t('gotIt')}</button>` });
 }
+
+function weekLabel(week: string): string {
+  const m = /^(\d{4})-W(\d{2})$/.exec(week);
+  if (!m) return '';
+  const jan4 = Date.UTC(Number(m[1]), 0, 4);
+  const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 86400000 + (Number(m[2]) - 1) * 7 * 86400000;
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    if (getLang() === 'my') return `${MY_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+    return d.toLocaleDateString(getLang() === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  };
+  return `${t('thisWeek')} · ${day(monday)} – ${day(monday + 6 * 86400000)}`;
+}
+
+const MY_MONTHS = ['ဇန်နဝါရီ', 'ဖေဖော်ဝါရီ', 'မတ်', 'ဧပြီ', 'မေ', 'ဇွန်', 'ဇူလိုင်', 'ဩဂုတ်', 'စက်တင်ဘာ', 'အောက်တိုဘာ', 'နိုဝင်ဘာ', 'ဒီဇင်ဘာ'];
 
 function renderPlay() {
   const loc = findLocation(state.locationId);
   const err = state.error && !state.mode ? `<p class="error">${esc(state.error)}</p>` : '';
-  const tiles = MODES.map(([mode, icon, title, note]) => `<button class="mode${mode === 'quick' ? ' quick' : ''}" ${mode === 'quick' ? 'data-act="quick"' : `data-mode="${mode}"`}><span class="mode-icon">${icon}</span><b>${t(title)}</b><small>${t(note)}</small><span class="mode-go">→</span></button>`).join('');
-  const hint = localStorage.getItem('practiced') ? '' : `<p class="play-hint">💡 ${t('playHint')}</p>`;
+  const fresh = !localStorage.getItem('practiced');
+  const tiles = MODES.map(([mode, icon, title, note]) => `<button class="mode${mode === 'quick' && !fresh ? ' quick' : ''}" ${mode === 'quick' ? 'data-act="quick"' : `data-mode="${mode}"`}><span class="mode-icon">${icon}</span><b>${t(title)}</b><small>${t(note)}</small><span class="mode-go">→</span></button>`).join('');
   return shell({
     title: t('howPlay'),
     wide: true,
     cls: 'play-sheet',
-    body: `${err}${eventBanner()}${hint}${profileStrip()}<div class="modes${hint ? ' suggest' : ''}">${tiles}</div>`,
+    body: `${err}${profileStrip()}<div class="modes${fresh ? ' suggest' : ''}">${tiles}</div>`,
     foot: `<button data-act="toKite">← ${t('back')}</button><button class="foot-note link" data-act="toPlace">📍 <b>${esc(loc.name)}</b> · ${t('change')}</button>`,
   });
 }
@@ -595,7 +612,7 @@ function renderLobby() {
     title: `${t('lobby')} <span class="code-big">${room.code}</span>`,
     wide: true,
     cls: 'room-sheet',
-    body: `<p class="note room-meta">📍 <b>${esc(loc.name)}</b>${isHost && !room.settings.quick ? ` <button class="link-btn" data-act="placePick">${t('change')}</button>` : ''} · ${room.settings.teamSize} v ${room.settings.teamSize} · ${t('firstTo', { n: room.settings.targetCuts })} · ${room.settings.duration / 60} min</p>
+    body: `<p class="note room-meta">📍 <b>${esc(loc.name)}</b>${isHost && !room.settings.quick ? ` <button class="link-btn" data-act="placePick">${t('change')}</button>` : ''} · <span class="nw">${room.settings.teamSize} v ${room.settings.teamSize}</span> · <span class="nw">${t('firstTo', { n: room.settings.targetCuts })}</span> · <span class="nw">${room.settings.duration / 60} min</span></p>
     <div class="share"><input readonly value="${esc(shareLink(room.code))}" id="share" /><button data-act="copy">📋 ${t('copy')}</button></div>
     <div class="teams">${col('blue')}${col('red')}</div>
     ${rule}
@@ -730,7 +747,7 @@ function switchRow(): string {
 
 function renderMenu() {
   return `<div class="modal-back menu-back"><div class="panel modal menu" role="dialog" aria-modal="true">
-    <header class="panel-head"><h2>${t('menu')}</h2><div class="head-tools">${fsButton()}${langToggle()}</div></header>
+    <header class="panel-head"><h2>${t('menu')}</h2><div class="head-tools">${fsButton()}</div></header>
     <div class="panel-body">
       ${switchRow()}
       ${voiceMenu()}
@@ -741,6 +758,12 @@ function renderMenu() {
     <footer class="panel-foot"><button data-act="leave">← ${t('leave')}</button><button class="primary" data-act="resume">${t('resume')} 🪁</button></footer>
   </div></div>`;
 }
+
+function markScroll() {
+  screens.querySelectorAll<HTMLElement>('.panel-body').forEach((b) => b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 8));
+}
+screens.addEventListener('scroll', markScroll, { capture: true, passive: true });
+addEventListener('resize', markScroll);
 
 function render() {
   game.inputEnabled = !state.menuOpen;
@@ -777,6 +800,7 @@ function render() {
   const slot = screens.querySelector('.voice-slot');
   if (slot) slot.append(voiceEl);
   renderVoice();
+  markScroll();
   const preview = document.getElementById('preview') as HTMLCanvasElement | null;
   if (preview) drawKitePreview(preview, state.kite);
   screens.querySelectorAll<HTMLCanvasElement>('canvas.mini-kite').forEach((c) => drawKitePreview(c, sanitizeKite(JSON.parse(c.dataset.kite!))));
@@ -1257,6 +1281,7 @@ function autoVoice() {
 
 function renderVoice(force = false) {
   const visible = !!state.room && ['lobby', 'game', 'end'].includes(state.step) && !state.menuOpen && othersHuman();
+  screens.querySelector('.voice-slot')?.parentElement?.toggleAttribute('hidden', !visible);
   const key = `${visible}|${voice.status}|${voice.hasMic}|${voice.micBlocked}|${getLang()}|${secureLink() ?? ''}`;
   if (force || key !== voiceKey) {
     voiceKey = key;

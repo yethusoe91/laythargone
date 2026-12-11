@@ -105,7 +105,7 @@ const dict = {
   roomPlace: ['This room flies at', 'ဒီအခန်းက ကစားမယ့်နေရာ'],
   battle: ['TEAM BATTLE', 'အသင်းလိုက်ပွဲ'],
   score: ['Score', 'အမှတ်'],
-  bot: ['bot', 'bot'],
+  bot: ['Bot', 'Bot'],
   voiceJoin: ['Voice chat', 'အသံဖြင့် စကားပြော'],
   voiceTapMic: ['Tap 🎙 to talk', 'စကားပြောရန် 🎙 ကိုနှိပ်ပါ'],
   voiceMute: ['Mute other players', 'တခြားသူတွေရဲ့ အသံ ပိတ်မည်'],
@@ -203,6 +203,9 @@ const dict = {
   display: ['Display', 'မျက်နှာပြင်'],
   help: ['Help', 'အကူအညီ'],
   allCountries: ['All', 'အားလုံး'],
+  countryMm: ['Myanmar', 'မြန်မာ'],
+  countryTh: ['Thailand', 'ထိုင်း'],
+  thisWeek: ['This week', 'ဒီအပတ်'],
 } satisfies Record<string, [string, string]>;
 
 export type Key = keyof typeof dict;
