@@ -1274,7 +1274,7 @@ input[type='range'] {
   top: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   gap: 2px;
   font-size: 12px;
   font-weight: 600;
@@ -1301,9 +1301,6 @@ input[type='range'] {
   flex-direction: column-reverse;
   align-items: center;
 }
-.tag.me .bar {
-  width: 34px;
-}
 .tag.me span {
   background: none;
   border: 0;
@@ -1328,6 +1325,7 @@ input[type='range'] {
   display: none;
 }
 .tag .bar {
+  width: 44px;
   height: 3px;
   border-radius: 2px;
   background: rgba(0, 0, 0, 0.3);
