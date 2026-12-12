@@ -68,6 +68,7 @@ const BEAD_EVERY = 25;
 const NEAR_START = 10;
 const NEAR_SEGMENTS = 16;
 const NEAR_SPREAD = 0.09;
+const NEAR_SKIP = 4;
 const NEAR_HOT = new THREE.Color('#ff4fd8');
 
 function nearestIndex(path: Vec3[], p: Vec3): number {
@@ -1406,7 +1407,7 @@ export class Game {
         if (a.info.team === b.info.team) continue;
         const pa = paths.get(list[i])!;
         const pb = paths.get(list[j])!;
-        const hit = pathDistance(pa, pb);
+        const hit = pathDistance(pa.slice(NEAR_SKIP), pb.slice(NEAR_SKIP));
         if (hit.dist > NEAR_START) continue;
         for (const [v, path] of [[a, pa], [b, pb]] as const) {
           if (v.near && v.near.d <= hit.dist) continue;
