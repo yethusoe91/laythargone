@@ -79,6 +79,11 @@ const cert = HTTPS_PORT ? loadCert() : null;
 
 function handle(req: IncomingMessage, res: ServerResponse) {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  if (urlPath === '/health') {
+    res.writeHead(draining ? 503 : 200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+    res.end(draining ? 'draining' : 'ok');
+    return;
+  }
   if (urlPath === '/info') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ ips: cert ? lanAddresses() : [], port: PORT, httpsPort: cert ? HTTPS_PORT : null, weather: allWeather() }));
@@ -188,8 +193,6 @@ function drain() {
   if (draining) return;
   draining = true;
   console.log(`draining: ${rooms.size} rooms, ${sockets.size} sockets`);
-  server.close();
-  httpsServer?.close();
   store.drain();
   for (const ws of sockets.values()) sendTo(ws, { t: 'update' });
   const started = Date.now();
@@ -251,7 +254,7 @@ function welcome(ws: WebSocket, id: string, room: Room) {
     token = randomUUID();
     tokens.set(id, token);
   }
-  sendTo(ws, { t: 'joined', you: id, code: room.code, token, solo: !!(room.settings.practice || room.settings.solo) });
+  sendTo(ws, { t: 'joined', you: id, code: room.code, token, solo: !!(room.settings.practice || room.settings.solo), slot: PORT });
 }
 
 function onConnection(ws: WebSocket, req: IncomingMessage) {

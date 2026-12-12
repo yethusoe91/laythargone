@@ -7,6 +7,7 @@ export class Net {
   private ws: WebSocket | null = null;
   private queue: ClientMsg[] = [];
   private handlers = new Set<Handler>();
+  slot: number | null = null;
   onClose: (() => void) | null = null;
   onOpen: (() => void) | null = null;
   lastMessageAt = 0;
@@ -17,7 +18,7 @@ export class Net {
   connect(): void {
     if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws?bin=1`);
+    const ws = new WebSocket(`${proto}://${location.host}/ws?bin=1${this.slot ? `&slot=${this.slot}` : ''}`);
     this.ws = ws;
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => {

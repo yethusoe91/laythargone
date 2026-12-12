@@ -93,6 +93,7 @@ interface Session {
   id: string;
   token: string;
   at: number;
+  slot?: number;
 }
 
 let tipsNote = false;
@@ -127,6 +128,7 @@ function serverError(message: string): string {
 
 function saveSession(s: Session | null) {
   session = s;
+  net.slot = s?.slot ?? null;
   if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
   else localStorage.removeItem(SESSION_KEY);
 }
@@ -1166,7 +1168,7 @@ net.on((msg) => {
   switch (msg.t) {
     case 'joined':
       state.me = msg.you;
-      saveSession({ code: msg.code, id: msg.you, token: msg.token, at: Date.now() });
+      saveSession({ code: msg.code, id: msg.you, token: msg.token, at: Date.now(), slot: msg.slot });
       history.replaceState(null, '', msg.solo ? location.pathname : `?room=${msg.code}`);
       if (resumeUntil) {
         clearTimeout(resumeTimer);
@@ -1276,6 +1278,7 @@ document.addEventListener('visibilitychange', () => {
   const stored = storedSession();
   if (stored && (!state.joinCode || stored.code === state.joinCode)) {
     session = stored;
+    net.slot = stored.slot ?? null;
     resumeUntil = Date.now() + 8000;
     tryResume();
   }
