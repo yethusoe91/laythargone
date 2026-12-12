@@ -3181,8 +3181,8 @@ ol.board .rank {
 
 .hud-radar {
   position: absolute;
-  top: calc(var(--edge) + 50px);
-  right: var(--edge);
+  top: calc(var(--edge) + 66px);
+  left: var(--edge);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3210,19 +3210,19 @@ ol.board .rank {
   white-space: nowrap;
 }
 .hud-roster {
-  top: calc(var(--edge) + 172px);
+  top: calc(var(--edge) + 50px);
 }
 
 @media (max-width: 760px), (max-height: 520px) {
   .hud-radar {
-    top: calc(var(--edge) + 46px);
+    top: calc(var(--edge) + 62px);
   }
   .hud-radar canvas {
     width: 72px;
     height: 72px;
   }
   .hud-roster {
-    top: calc(var(--edge) + 142px);
+    top: calc(var(--edge) + 44px);
   }
 }
 
