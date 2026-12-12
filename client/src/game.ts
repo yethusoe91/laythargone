@@ -64,7 +64,6 @@ interface Burst {
   start: number;
 }
 
-const BEAD_EVERY = 25;
 const NEAR_START = 10;
 const NEAR_SEGMENTS = 16;
 const NEAR_SPREAD = 0.09;
@@ -1428,12 +1427,9 @@ export class Game {
     const attr = v.line.geometry.attributes.instanceColorStart as THREE.InterleavedBufferAttribute;
     const arr = attr.data.array as Float32Array;
     const base = lineTint(fill);
-    const bead = this.tmpColor.set(TEAM_COLORS[v.info.team]);
     const n = LINE_POINTS - 1;
     for (let i = 0; i < n; i++) {
-      const d0 = len - (i / n) * len;
-      const d1 = len - ((i + 1) / n) * len;
-      let c = len > 0 && Math.floor(d0 / BEAD_EVERY) > Math.floor(d1 / BEAD_EVERY) && d1 > 1 ? bead : base;
+      let c = base;
       if (glow > 0 && v.near) {
         const off = (i + 0.5) / n - v.near.t;
         const w = Math.min(1, glow * 1.3) * Math.exp(-(off * off) / (2 * NEAR_SPREAD * NEAR_SPREAD));
@@ -1444,7 +1440,6 @@ export class Game {
     attr.data.needsUpdate = true;
   }
 
-  private readonly tmpColor = new THREE.Color();
   private readonly glowColor = new THREE.Color();
 
   private drawLine(line: Line2, from: THREE.Vector3, to: THREE.Vector3, sag: number, bow = 0, shake = 0) {
